@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "cubicdreams.worlddeletecleanup.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "LevelStorageAccessMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

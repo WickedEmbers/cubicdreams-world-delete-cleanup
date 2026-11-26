@@ -1,0 +1,8 @@
+narrator:0
+onboardAccessibility:false
+tutorialStep:none
+skipMultiplayerWarning:true
+joinedFirstServer:true
+renderDistance:4
+simulationDistance:5
+soundCategory_master:0.0

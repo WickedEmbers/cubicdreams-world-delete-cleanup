@@ -1,0 +1,32 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="WickedEmbers"
+credits="Part of CubicDreams, a collection of Minecraft mods by WickedEmbers"
+description='''
+When you delete a singleplayer world from the world list, offers to remove the files other mods kept for it outside the world folder (Extreme Sound Muffler, FTB Chunks map, JEI, Simple Backups, vanilla backups). Also lists leftovers from older deleted worlds and joined servers, unticked. Client-side only.
+'''
+# Client-side only: worlds and servers work with or without it.
+displayTest="IGNORE_ALL_VERSION"
+
+[[mixins]]
+config="${mod_id}.mixins.json"
+
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="[${neo_min_version},)"
+    ordering="NONE"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="CLIENT"

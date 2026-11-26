@@ -1,0 +1,26 @@
+// ---- Smoke test only (not part of the delivered source) ----
+sourceSets {
+    smoketest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+neoForge.addModdingDependenciesTo(sourceSets.smoketest)
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+    smoketestRuntimeClasspath.extendsFrom localRuntime
+}
+dependencies {
+    localRuntime files(fileTree('libs') { include '*.jar' })
+}
+neoForge {
+    mods {
+        "wdc_smoketest" { sourceSet(sourceSets.smoketest) }
+    }
+    runs {
+        client {
+            sourceSet = sourceSets.smoketest
+            programArguments.addAll('--username', 'SmokeTest')
+        }
+    }
+}
