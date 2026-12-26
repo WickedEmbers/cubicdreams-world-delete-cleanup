@@ -225,7 +225,7 @@ public record Leftovers(@Nullable WorldInfo deleted, List<Item> forDeleted, List
         return failed;
     }
 
-    private static int deleteTree(Path start) {
+    static int deleteTree(Path start) {
         int[] failed = {0};
         try {
             if (Files.isSymbolicLink(start) || !Files.isDirectory(start, LinkOption.NOFOLLOW_LINKS)) {

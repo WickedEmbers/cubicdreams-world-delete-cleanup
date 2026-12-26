@@ -1,38 +1,40 @@
 package cubicdreams.worlddeletecleanup.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.storage.LevelStorageSource;
+import cubicdreams.worlddeletecleanup.Reroll;
 import cubicdreams.worlddeletecleanup.WorldDeleteCleanup;
 import cubicdreams.worlddeletecleanup.WorldInfo;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Reads the world's names before Minecraft deletes it; reports it only if the delete finished without an error. */
+/** Reads the world's names and settings before Minecraft deletes it; reports it only if the delete finished without an error. */
 @Mixin(LevelStorageSource.LevelStorageAccess.class)
 public abstract class LevelStorageAccessMixin {
-    @Unique private WorldInfo wdc$info;
-    @Unique private Path wdc$dir;
-
-    @Inject(method = "deleteLevel", at = @At("HEAD"))
-    private void wdc$beforeDelete(CallbackInfo ci) {
+    @WrapMethod(method = "deleteLevel")
+    private void wdc$aroundDelete(Operation<Void> delete) {
+        Path dir = null;
+        WorldInfo info = null;
+        Reroll reroll = null;
         try {
-            LevelStorageSource.LevelStorageAccess self = (LevelStorageSource.LevelStorageAccess) (Object) this;
-            wdc$dir = self.getLevelPath(LevelResource.ROOT).toAbsolutePath().normalize();
-            wdc$info = WorldInfo.read(wdc$dir);
+            dir = ((LevelStorageSource.LevelStorageAccess) (Object) this).getLevelPath(LevelResource.ROOT).toAbsolutePath().normalize();
+            info = WorldInfo.read(dir);
+            reroll = Reroll.remember(dir);
         } catch (Throwable t) {
-            wdc$info = null;
             WorldDeleteCleanup.LOG.error("Could not read world info before delete", t);
         }
-    }
-
-    // RETURN is not reached when deleteLevel throws, so a failed delete never triggers a cleanup.
-    @Inject(method = "deleteLevel", at = @At("RETURN"))
-    private void wdc$afterDelete(CallbackInfo ci) {
-        if (wdc$info != null && wdc$dir != null && Files.notExists(wdc$dir)) WorldDeleteCleanup.worldDeleted(wdc$info);
+        boolean reported = false;
+        try {
+            delete.call(); // a failed delete throws, so it never triggers a cleanup
+            if (info != null && Files.notExists(dir)) {
+                WorldDeleteCleanup.worldDeleted(info, reroll);
+                reported = true;
+            }
+        } finally {
+            if (!reported && reroll != null) reroll.forget();
+        }
     }
 }

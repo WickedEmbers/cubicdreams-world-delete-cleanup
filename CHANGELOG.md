@@ -1,5 +1,16 @@
 # CubicDreams - World Delete Cleanup: changelog
 
+### 1.2.0 (2026-12-26)
+- **New: re-roll.** Tick **Re-roll: make this world again with a new seed** on the cleanup screen. Both buttons then also make the world again: same name, game mode, difficulty, commands, game rules, world type, structures, bonus chest and data packs, but a new random seed. The tick is off every time, so a world is never made by accident.
+- **The cleanup opens right away when you delete your last world.** Minecraft opens "Create New World" by itself when the world list is empty, and loads every data pack first. In a large modpack that took about half a minute, and only then the cleanup appeared. That step is now left out right after a delete. You come back to the empty world list instead.
+- The screen now also opens when the world left nothing behind, so that you can re-roll it.
+- Built and tested with NeoForge 21.1.268 and the mod versions of ATM10 8.8.
+- **Choices:**
+  - The re-roll uses Minecraft's own "Re-Create" code. That code needs the old world, so `level.dat` and the data packs are copied to a temporary folder just before the delete, and removed right after.
+  - The copy is opened from that temporary folder. Putting it back in `saves/` was rejected, because a crash would leave a broken world in the list.
+  - The "experimental settings" question is skipped for a re-roll, because the old world had the same settings.
+- **Not carried over,** the same as with "Re-Create": the settings files that some mods keep inside a world (`serverconfig/`), and a locked difficulty.
+
 ### 1.1.0 (2026-12-23)
 - Made ready for publishing: a new short readme, this mod's own guide, and the license texts. The game itself is unchanged from 1.0.0.
 

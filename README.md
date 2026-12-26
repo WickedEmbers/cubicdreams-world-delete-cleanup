@@ -2,7 +2,7 @@
 
 *A small dream from the CubicDreams collection, by WickedEmbers. Made with AI tools, for fun, and free for the community.*
 
-When you delete a world, this mod helps you clean up what other mods left behind. For Minecraft 1.21.1 (NeoForge).
+When you delete a world, this mod helps you clean up what other mods left behind. If you were only looking for a nicer world, it can make the same world again with a new seed. For Minecraft 1.21.1 (NeoForge).
 
 ![The cleanup screen after deleting a world](screenshots/after-delete.png)
 
@@ -12,13 +12,14 @@ Minecraft deletes the world's own folder, but maps, bookmarks and backups that o
 
 - **It knows about:** Extreme Sound Muffler, FTB Chunks maps, JEI bookmarks, Simple Backups, and Minecraft's own backups.
 - **Please check the list before you click.** It can include your backups of that world, and removed files can't be brought back.
+- **Re-roll:** tick **Re-roll: make this world again with a new seed**, and the new world opens right after the cleanup, with the same name and settings.
 - Leftovers from worlds you deleted earlier and from servers you joined are listed too, but never ticked for you.
 
 The details are in the [guide](GUIDE.md).
 
 ## Install
 
-1. You need Minecraft 1.21.1 with NeoForge 21.1.200 or a newer 21.1 version (tested with 21.1.266).
+1. You need Minecraft 1.21.1 with NeoForge 21.1.200 or a newer 21.1 version (tested with 21.1.268).
 2. Download the newest file from [Releases](https://github.com/WickedEmbers/cubicdreams-world-delete-cleanup/releases/latest) and put it in your `mods` folder.
 3. Only your own game needs it. A server doesn't.
 

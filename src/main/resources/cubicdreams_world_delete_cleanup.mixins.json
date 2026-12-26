@@ -4,7 +4,10 @@
   "package": "cubicdreams.worlddeletecleanup.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "LevelStorageAccessMixin"
+    "CreateWorldScreenAccessor",
+    "LevelStorageAccessMixin",
+    "WorldOpenFlowsMixin",
+    "WorldSelectionListMixin"
   ],
   "injectors": {
     "defaultRequire": 1

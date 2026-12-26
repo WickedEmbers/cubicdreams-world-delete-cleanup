@@ -29,14 +29,20 @@ public final class CleanupScreen extends Screen {
     private static final String P = WorldDeleteCleanup.MOD_ID + ".";
     private final Screen parent;
     @Nullable private Leftovers found;
+    @Nullable private Reroll reroll;
+    @Nullable private Checkbox rerollBox;
+    private Button cleanButton;
+    private Button keepButton;
     private final boolean afterDelete;
     private final List<Row> rows = new ArrayList<>();
     private ItemList list;
 
-    public CleanupScreen(Screen parent, @Nullable Leftovers found) {
+    /** @param reroll makes the deleted world again, or null if that isn't offered */
+    public CleanupScreen(Screen parent, @Nullable Leftovers found, @Nullable Reroll reroll) {
         super(Component.translatable(P + "title"));
         this.parent = parent;
         this.found = found;
+        this.reroll = reroll;
         this.afterDelete = found != null;
     }
 
@@ -46,7 +52,7 @@ public final class CleanupScreen extends Screen {
         if (!inWorld && found == null) {
             try { found = Leftovers.scan(null); } catch (Throwable t) { WorldDeleteCleanup.LOG.error("Leftover scan failed", t); found = new Leftovers(null, List.of(), List.of()); }
         }
-        list = new ItemList(minecraft, width, height - 76, 40, 20);
+        list = new ItemList(minecraft, width, height - (reroll != null ? 100 : 76), 40, 20);
         if (inWorld) {
             list.add(new TextRow(Component.translatable(P + "in_world"), 0xFFFF80));
         } else {
@@ -58,9 +64,35 @@ public final class CleanupScreen extends Screen {
         if (inWorld) {
             addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose()).bounds(width / 2 - 75, y, 150, 20).build());
         } else {
-            addRenderableWidget(Button.builder(Component.translatable(P + "clean"), b -> clean()).bounds(width / 2 - 155, y, 150, 20).build());
-            addRenderableWidget(Button.builder(Component.translatable(afterDelete ? P + "keep" : P + "close"), b -> onClose())
-                    .bounds(width / 2 + 5, y, 150, 20).build());
+            if (reroll != null) {
+                rerollBox = Checkbox.builder(Component.translatable(P + "reroll"), font)
+                        .selected(rerollBox != null && rerollBox.selected())
+                        .tooltip(Tooltip.create(Component.translatable(P + "reroll.tip")))
+                        .onValueChange((box, on) -> nameButtons()).build();
+                rerollBox.setPosition((width - rerollBox.getWidth()) / 2, height - 52);
+                addRenderableWidget(rerollBox);
+            }
+            cleanButton = addRenderableWidget(Button.builder(CommonComponents.EMPTY, b -> clean()).bounds(width / 2 - 155, y, 150, 20).build());
+            keepButton = addRenderableWidget(Button.builder(CommonComponents.EMPTY, b -> leave()).bounds(width / 2 + 5, y, 150, 20).build());
+            nameButtons();
+        }
+    }
+
+    private boolean rerolls() { return reroll != null && rerollBox != null && rerollBox.selected(); }
+
+    /** The buttons say when they also make the world again. */
+    private void nameButtons() {
+        cleanButton.setMessage(Component.translatable(rerolls() ? P + "clean.reroll" : P + "clean"));
+        keepButton.setMessage(Component.translatable(rerolls() ? P + "keep.reroll" : afterDelete ? P + "keep" : P + "close"));
+    }
+
+    private void leave() {
+        if (rerolls()) {
+            Reroll r = reroll;
+            reroll = null; // it cleans up after itself
+            r.run(minecraft, parent);
+        } else {
+            onClose();
         }
     }
 
@@ -70,6 +102,7 @@ public final class CleanupScreen extends Screen {
             String name = found.deleted().displayName() != null ? found.deleted().displayName() : found.deleted().levelId();
             list.add(new TextRow(Component.translatable(P + "section.deleted", name), 0xFFFFFF));
             for (Leftovers.Item i : found.forDeleted()) list.add(row(i));
+            if (found.forDeleted().isEmpty()) list.add(new TextRow(Component.translatable(P + "none"), 0xA0A0A0));
         }
         list.add(new TextRow(Component.translatable(P + "section.other"), 0xFFFFFF));
         list.add(new TextRow(Component.translatable(P + "section.other.hint"), 0xA0A0A0));
@@ -103,7 +136,7 @@ public final class CleanupScreen extends Screen {
                     : Component.translatable(P + "failed", failed);
             SystemToast.add(minecraft.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION, Component.translatable(P + "title"), msg);
         }
-        onClose();
+        leave();
     }
 
     @Override
@@ -116,6 +149,13 @@ public final class CleanupScreen extends Screen {
     @Override
     public void onClose() {
         minecraft.setScreen(parent);
+    }
+
+    /** Also reached when something else replaces this screen. */
+    @Override
+    public void removed() {
+        if (reroll != null) reroll.forget();
+        reroll = null;
     }
 
     // ---------- list ----------

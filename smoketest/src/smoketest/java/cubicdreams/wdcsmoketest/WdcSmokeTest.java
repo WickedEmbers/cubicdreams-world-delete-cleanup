@@ -37,7 +37,7 @@ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 @Mod("wdc_smoketest")
 @EventBusSubscriber(modid = "wdc_smoketest", value = Dist.CLIENT)
 public final class WdcSmokeTest {
-    static int state = 0, ticks = 0;
+    static int state = 0, ticks = 0, inWorld = 0;
     static final List<String> results = new ArrayList<>();
     static boolean allPass = true;
     static Path g;
@@ -58,12 +58,77 @@ public final class WdcSmokeTest {
                 new WorldOptions(12345L, false, false), WorldPresets::createNormalWorldDimensions, new TitleScreen());
     }
 
+    /** A world whose settings all differ from the defaults, to see that a re-roll keeps them. */
+    static void createFlat(Minecraft mc, String id, String name) {
+        GameRules rules = new GameRules();
+        rules.getRule(GameRules.RULE_KEEPINVENTORY).set(true, null);
+        mc.createWorldOpenFlows().createFreshLevel(id,
+                new LevelSettings(name, GameType.CREATIVE, false, Difficulty.EASY, true, rules, WorldDataConfiguration.DEFAULT),
+                new WorldOptions(12345L, false, true),
+                r -> NORMAL ? WorldPresets.createNormalWorldDimensions(r) : r.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), new TitleScreen());
+    }
+
+    // For a run inside a modpack: WDC_NORMAL=1 uses normal terrain, WDC_HOLD=1 leaves the game open at the end.
+    static final boolean NORMAL = System.getenv("WDC_NORMAL") != null, HOLD = System.getenv("WDC_HOLD") != null;
+    static int seen = -1;
+    static long deleteMs;
+    static boolean ticked;
+    static List<String> tempBefore;
+
+    static List<String> temp() throws Exception {
+        try (Stream<Path> s = Files.list(Path.of(System.getProperty("java.io.tmpdir")))) {
+            return s.map(p -> p.getFileName().toString()).filter(n -> n.startsWith("world-delete-cleanup-") || n.startsWith("mcworld-")).sorted().toList();
+        }
+    }
+
+    static void prepareD() throws Exception {
+        tempBefore = temp();
+        Path pack = g.resolve("saves/KeepMe/datapacks/testpack");
+        Files.createDirectories(pack.resolve("data/wdctest/function"));
+        Files.writeString(pack.resolve("pack.mcmeta"), "{\"pack\":{\"pack_format\":48,\"description\":\"test\"}}");
+        Files.writeString(pack.resolve("data/wdctest/function/hello.mcfunction"), "say hello");
+    }
+
+    static void phaseD(Minecraft mc) throws Exception {
+        info("--- Phase D: delete the last world and re-roll it; the delete took " + deleteMs + " ms, the screen came after " + seen + " ticks");
+        check("D: cleanup opens right away", seen <= 3 && field(mc.screen.getClass(), "parent").get(mc.screen) instanceof SelectWorldScreen, seen + " ticks");
+        Checkbox box = (Checkbox) field(mc.screen.getClass(), "rerollBox").get(mc.screen);
+        check("D: re-roll offered, not ticked", box != null && !box.selected(), "");
+        rows(mc.screen);
+        box.onPress();
+    }
+
+    static void verifyD(Minecraft mc) throws Exception {
+        var server = mc.getSingleplayerServer();
+        var data = server.getWorldData();
+        var options = data.worldGenOptions();
+        check("D: same name", data.getLevelName().equals("Keep Me"), data.getLevelName());
+        check("D: new seed", options.seed() != 12345L && options.seed() != 0, "" + options.seed());
+        check("D: same mode, difficulty, commands", data.getGameType() == GameType.CREATIVE && data.getDifficulty() == Difficulty.EASY && data.isAllowCommands() && !data.isHardcore(), data.getGameType() + " " + data.getDifficulty());
+        check("D: same game rules", data.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY), "");
+        check("D: same structures and bonus chest", !options.generateStructures() && options.generateBonusChest(), "");
+        check("D: same world type", server.overworld().isFlat() != NORMAL, "");
+        check("D: same data packs", server.getPackRepository().getSelectedIds().contains("file/testpack")
+                && server.getFunctions().get(net.minecraft.resources.ResourceLocation.parse("wdctest:hello")).isPresent(), "" + server.getPackRepository().getSelectedIds());
+        check("D: a fresh world", server.overworld().getGameTime() < 1000, "" + server.overworld().getGameTime());
+        check("D: old leftovers gone", !vanillaBackup("KeepMe") && !ex("simplebackups/KeepMe") && !ex("config/jei/world/local/KeepMe") && !ex("saves/KeepMe"), "");
+        check("D: no temporary files left", temp().equals(tempBefore), "" + temp());
+    }
+
+    static void verifyE(Minecraft mc) throws Exception {
+        check("E: back at the empty world list", mc.screen instanceof SelectWorldScreen, "" + mc.screen);
+        check("E: no world made", !ex("saves/Keep Me"), "");
+        check("E: no temporary files left", temp().equals(tempBefore), "" + temp());
+    }
+
     static boolean atTitle(Minecraft mc) { return mc.level == null && mc.getSingleplayerServer() == null && mc.screen instanceof TitleScreen; }
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
+        if (mc.getOverlay() != null) return; // the game is still starting
         ticks++;
+        inWorld = mc.player != null && mc.level != null && !(mc.screen instanceof net.minecraft.client.gui.screens.ReceivingLevelScreen) ? inWorld + 1 : 0;
         if (ticks % 200 == 0) info("heartbeat state=" + state + " screen=" + mc.screen);
         try {
             switch (state) {
@@ -78,12 +143,13 @@ public final class WdcSmokeTest {
                         touch("journeymap/data/mp/someserver/waypoints/w.json");
                         touch("simplebackups/Retired/Retired_2026-01-01_00-00-00.zip");
                         touch("backups/2026-01-01_00-00-00_Retired.zip");
-                        create(mc, "KeepMe", "Keep Me");
+                        createFlat(mc, "KeepMe", "Keep Me");
                         state = 1; ticks = 0;
                     }
                 }
-                case 1, 3 -> { if (mc.player != null && ticks > 200) { mc.level.disconnect(); mc.disconnect(new net.minecraft.client.gui.screens.GenericMessageScreen(Component.literal("saving"))); mc.setScreen(new TitleScreen()); state++; ticks = 0; } }
-                case 2 -> { if (atTitle(mc) && ticks > 20) { create(mc, "DeleteMe", "Delete Me"); state = 3; ticks = 0; } }
+                case 1, 3 -> { if (inWorld > 200) { mc.level.disconnect(); mc.disconnect(new net.minecraft.client.gui.screens.GenericMessageScreen(Component.literal("saving"))); mc.setScreen(new TitleScreen()); state++; ticks = 0; } }
+                case 2 -> { if (atTitle(mc) && ticks > 20 && "D".equals(System.getenv("WDC_FROM"))) { prepareD(); state = 16; ticks = 0; } // only phases D and E
+                    else if (atTitle(mc) && ticks > 20) { create(mc, "DeleteMe", "Delete Me"); state = 3; ticks = 0; } }
                 case 4 -> { if (atTitle(mc) && ticks > 20) { prepare(mc); state = 5; ticks = 0; } }
                 // Phase A: delete DeleteMe while DeleteMeCopy shares its FTB id and display name.
                 case 5 -> { if (startDelete(mc, "DeleteMe")) { state = 6; ticks = 0; } }
@@ -98,7 +164,19 @@ public final class WdcSmokeTest {
                 // Phase C: Mods > Config opens the leftovers list on its own.
                 case 13 -> { phaseC(mc); state = 14; ticks = 0; }
                 case 14 -> { if (shot(mc, "mods-config.png")) { pressC(mc); state = 15; ticks = 0; } }
-                case 15 -> { if (ticks > 10) { verifyC(); finish(mc); } }
+                case 15 -> { if (ticks > 10) { verifyC(); prepareD(); state = 16; ticks = 0; } }
+                // Phase D: delete the only world left and make it again with a new seed.
+                case 16 -> { if (startDelete(mc, "KeepMe")) { state = 17; ticks = 0; } }
+                case 17 -> { long t = System.nanoTime(); if (confirmDelete(mc)) { deleteMs = (System.nanoTime() - t) / 1_000_000; state = 18; ticks = 0; } }
+                case 18 -> { if (cleanupScreen(mc) != null) { if (seen < 0) seen = ticks; if (!ticked) { phaseD(mc); ticked = true; } if (shot(mc, "reroll.png")) { press(mc.screen, "cubicdreams_world_delete_cleanup.clean.reroll"); state = 19; ticks = 0; } } else timeout("cleanup screen D"); }
+                case 19 -> { if (inWorld > 200) { verifyD(mc); state = 20; ticks = 0; } else if (ticks > 20000) timeout("the new world"); }
+                case 20 -> { if (ticks > 20) { mc.level.disconnect(); mc.disconnect(new net.minecraft.client.gui.screens.GenericMessageScreen(Component.literal("saving"))); mc.setScreen(new TitleScreen()); state = 21; ticks = 0; } }
+                // Phase E: delete it again without the tick. The empty world list stays; opening it anew works as always.
+                case 21 -> { if (mc.level == null && mc.getSingleplayerServer() == null && ticks > 20 && startDelete(mc, "Keep Me")) { state = 22; ticks = 0; } }
+                case 22 -> { if (confirmDelete(mc)) { state = 23; ticks = 0; } }
+                case 23 -> { if (cleanupScreen(mc) != null) { press(mc.screen, "cubicdreams_world_delete_cleanup.keep"); state = 24; ticks = 0; } else timeout("cleanup screen E"); }
+                case 24 -> { if (ticks > 40) { verifyE(mc); long t = System.nanoTime(); mc.setScreen(new SelectWorldScreen(new TitleScreen())); info("opening Create New World took " + (System.nanoTime() - t) / 1_000_000 + " ms"); state = 25; ticks = 0; } }
+                case 25 -> { if (ticks > 5) { check("E: an empty world list opened anew still leads to Create New World", mc.screen instanceof net.minecraft.client.gui.screens.worldselection.CreateWorldScreen, "" + mc.screen); finish(mc); } }
                 default -> {}
             }
         } catch (Throwable t) {
@@ -114,7 +192,7 @@ public final class WdcSmokeTest {
     static void finish(Minecraft mc) {
         System.out.println("[SMOKE] RESULT " + (allPass ? "ALL PASS" : "SOME FAILED"));
         state = 99;
-        mc.stop();
+        if (!HOLD) mc.stop();
     }
 
     static void prepare(Minecraft mc) throws Exception {

@@ -1,6 +1,6 @@
 # CubicDreams - World Delete Cleanup: guide
 
-Everything about version 1.1.0, for players and for anyone who wants to build or change the mod. The short version is in the [readme](README.md), and the history is in the [changelog](CHANGELOG.md).
+Everything about version 1.2.0, for players and for anyone who wants to build or change the mod. The short version is in the [readme](README.md), and the history is in the [changelog](CHANGELOG.md).
 
 ## Purpose
 
@@ -10,22 +10,22 @@ The same screen has a second section, **Other leftovers (not ticked)**. It lists
 
 ## How it works
 
-1. **Before the delete:** a mixin on Minecraft's `LevelStorageSource.LevelStorageAccess.deleteLevel()` reads three names from the world:
+1. **Before the delete:** a mixin on Minecraft's `LevelStorageSource.LevelStorageAccess.deleteLevel()` copies `level.dat` and the data packs for the re-roll, and reads three names from the world:
    - its folder name;
    - its display name from `level.dat`;
    - its FTB Teams ID from `ftbteams/ftbteams.snbt`.
    Each mod names its files after one of these.
-2. **After the delete:** if Minecraft's delete threw an error, or the folder still exists, the mod does nothing. Otherwise it waits until the world list is back on screen, then looks for:
+2. **After the delete:** if Minecraft's delete threw an error, or the folder still exists, the mod does nothing. Otherwise it looks for these as soon as the world list is back on screen, which is right away:
 
 | Mod | What it left | Where | Named after |
 |---|---|---|---|
-| Extreme Sound Muffler 3.57 | anchors | `ESM/<display name>/` | display name (ESM's own `FileUtil.findAvailableName` rule) |
-| FTB Chunks 2101.1.24 | map and waypoints | `local/ftbchunks/data/<ID>/` | FTB Teams ID stored inside the world |
-| JEI 19.70.0.469 | bookmarks, lookup history | `config/jei/world/local/<folder>/` | folder name |
+| Extreme Sound Muffler 3.57 and 4.07 | anchors | `ESM/<display name>/` | display name (ESM's own `FileUtil.findAvailableName` rule) |
+| FTB Chunks 2101.1.25 | map and waypoints | `local/ftbchunks/data/<ID>/` | FTB Teams ID stored inside the world |
+| JEI 19.76.1.484 | bookmarks, lookup history | `config/jei/world/local/<folder>/` | folder name |
 | Simple Backups 4.0.30 | backup zips | `<outputPath>/<folder>/` (for example `simplebackups/`) | folder name; `outputPath` and `createSubDirs` are read from `config/simplebackups-common.toml` |
 | Minecraft | Edit World > Make Backup zips | `backups/<date>_<folder>.zip` | folder name |
 
-   JourneyMap 6.0.9 is not on this list because it already adds its own **Delete JourneyMap World Data** checkbox (ticked by default) to the delete confirmation. This was tested to work alongside it.
+   JourneyMap 6.0.11 is not on this list because it already adds its own **Delete JourneyMap World Data** checkbox (ticked by default) to the delete confirmation. This was tested to work alongside it.
 
 3. **Never ticked by default:**
    - An item that another existing world also uses. This happens with a *copied* world, which keeps the same display name and FTB ID. The item is marked "(shared with …)" in orange.
@@ -44,13 +44,29 @@ The same screen has a second section, **Other leftovers (not ticked)**. It lists
    - Every removed path is written to `logs/latest.log` as `Removed <path> (<size>)`.
 5. **The list on its own:** Mods > World Delete Cleanup > **Config** opens the "Other leftovers" list without deleting anything. Inside a world, it only says to leave the world first.
 
+6. **Your last world:** when the world list is empty, Minecraft opens "Create New World" by itself and loads every data pack first, which takes long in a large modpack. Right after a delete, the mod leaves that step out, so the cleanup comes first and you return to the empty world list. Opening the empty list later still leads to "Create New World", as always.
+
 Hover over a line to see its exact path(s) and when it was last changed.
+
+### Re-roll
+
+Tick **Re-roll: make this world again with a new seed**. The buttons change to **Remove ticked and re-roll** and **Keep files and re-roll**. Both make the world again and open it. Escape leaves the screen without making a world. The tick is off every time.
+
+| Stays the same | New | Not carried over |
+|---|---|---|
+| name, game mode, difficulty, hardcore, commands, game rules, world type, structures, bonus chest, data packs | the seed, always random | everything inside the old world, a locked difficulty, and settings files that mods keep in the world's `serverconfig/` folder |
+
+- Game rules and difficulty are taken as they were when you deleted the world, not as they were when you made it.
+- Making the world takes as long as making any world, because Minecraft loads all data packs for it.
+- The folder is named after the world's name. If you renamed the old world, the new folder can have another name than the old one.
+- With **Keep files and re-roll**, files that are named after the folder (JEI bookmarks, Simple Backups) are picked up by the new world. The same goes for JourneyMap's map if you unticked JourneyMap's own checkbox: it would show the old terrain.
+- If the old world's settings can't be read, the tick isn't offered. If Minecraft can't make the world again, it shows its own message, and nothing is created.
 
 **Not covered:** worlds deleted outside the game (the launcher's own world list, a file manager). Their leftovers show up later under "Other leftovers". Other players' computers aren't covered either: when someone joins your world, their copy of the map stays on their machine. They can clear it from their own "Other leftovers" list.
 
 ## Dependencies and environment
 
-- Minecraft **1.21.1**, NeoForge **21.1.266** (ATM10 8.6). The metadata allows NeoForge 21.1.200 or newer on 1.21.1; it was only tested on 21.1.266.
+- Minecraft **1.21.1**, NeoForge **21.1.268** (ATM10 8.8). The metadata allows NeoForge 21.1.200 or newer on 1.21.1; this version was only tested on 21.1.268.
 - Client only. It needs nothing on a server and does nothing on one.
 - No other mod is required. Each mod in the table is optional: if its folder isn't there, nothing is listed for it.
 - Build: OpenJDK 21 (tested with 21.0.13), Gradle wrapper 9.2.1, ModDevGradle plugin 2.0.148. Gradle downloads Minecraft and NeoForge on the first build.
@@ -59,17 +75,18 @@ Hover over a line to see its exact path(s) and when it was last changed.
 ## Setup
 
 1. Back up the instance (or at least `minecraft/mods/`).
-2. Copy `cubicdreams_world_delete_cleanup-1.21.1-1.1.0.jar` into the instance's `minecraft/mods/` folder.
-3. Start the game. **Mods** should list "World Delete Cleanup 1.1.0".
+2. Copy `cubicdreams_world_delete_cleanup-1.21.1-1.2.0.jar` into the instance's `minecraft/mods/` folder.
+3. Start the game. **Mods** should list "World Delete Cleanup 1.2.0".
 
-**System changes:** only the jar file. The mod creates no config file and no folder. It only deletes what you tick, and it writes log lines.
+**System changes:** only the jar file. The mod creates no config file and no folder. It only deletes what you tick, and it writes log lines. During a delete it keeps a copy of `level.dat` and the data packs in your system's temporary folder (`world-delete-cleanup-...`), which is removed when the cleanup screen closes.
 
 **Undo:** delete the jar from `mods/`. No restart is needed beyond restarting the game, and nothing is left behind.
 
 ## Usage
 
 - **Delete a world as usual:** Singleplayer > select the world > Delete > Delete. The "World Delete Cleanup" screen opens with that world's leftovers ticked. Click **Remove ticked**, or **Keep everything** to leave them.
-- If the world left nothing behind, no screen appears.
+- If the world left nothing behind, the screen says so and still offers the re-roll.
+- **Re-roll:** tick the box under the list, then click either button.
 - **Old leftovers:** tick lines in "Other leftovers" only when you're sure. Hover to check the path and date first.
 - **Any time:** Mods > World Delete Cleanup > Config shows only the "Other leftovers" list.
 - A toast confirms "Removed N item(s), size", or reports how many files failed. Details are in the log.
@@ -78,10 +95,13 @@ Hover over a line to see its exact path(s) and when it was last changed.
 
 ## Technical notes
 
-- **Built against:** Minecraft 1.21.1, NeoForge 21.1.266, ModDevGradle 2.0.148, Gradle 9.2.1, Java 21. Mod id `cubicdreams_world_delete_cleanup`, package `cubicdreams.worlddeletecleanup`.
+- **Built against:** Minecraft 1.21.1, NeoForge 21.1.268, ModDevGradle 2.0.148, Gradle 9.2.1, Java 21. Mod id `cubicdreams_world_delete_cleanup`, package `cubicdreams.worlddeletecleanup`.
 - **Files:**
   - `WorldDeleteCleanup` (entry point, client tick wait, config screen factory);
-  - `mixin/LevelStorageAccessMixin` (HEAD and RETURN of `deleteLevel`);
+  - `mixin/LevelStorageAccessMixin` (around `deleteLevel`);
+  - `mixin/WorldSelectionListMixin` (leaves out `CreateWorldScreen.openFresh` in `loadLevels` while a cleanup is waiting);
+  - `mixin/WorldOpenFlowsMixin` (no "experimental settings" question during a re-roll) and `mixin/CreateWorldScreenAccessor` (presses "Create New World");
+  - `Reroll` (the temporary copy, and making the world again with Minecraft's `recreateWorldData` and `createFromExisting`, then an empty seed);
   - `WorldInfo` (reads folder name, `level.dat` LevelName and FTB ID; the regex is `^\s*id:\s*"<uuid>"`, and `ftbteams.snbt` starts with `{ id: "…", extra: {}, … }`);
   - `Leftovers` (all paths, scanning, deleting, safety checks);
   - `CleanupScreen` (list UI);
@@ -93,7 +113,7 @@ Hover over a line to see its exact path(s) and when it was last changed.
   - Simple Backups: `outputPath` and `createSubDirs` give `<outputPath>/<levelId>/<levelId>_<date>.zip`.
   - Vanilla: `LevelStorageAccess.makeWorldBackup()` writes `backups/<yyyy-MM-dd_HH-mm-ss>_<levelId>.zip` via `FileUtil.findAvailableName`, which may add ` (n)`.
   - JourneyMap: has `DeleteWorldConfirmScreen` with its own checkbox, default on.
-- **Test jars (SHA-256):**
+- **Test jars of 1.0.0 (SHA-256):**
   - ExtremeSoundMuffler-3.57_NeoForge-1.21 `25c8af2a…aa89613`
   - SimpleBackups-1.21-4.0.30 `0c322781…29ec`
   - architectury-13.0.12-neoforge `aa558d88…3ac0`
@@ -103,13 +123,15 @@ Hover over a line to see its exact path(s) and when it was last changed.
   - jei-1.21.1-neoforge-19.70.0.469 `9ab82d9b…dc33`
   - journeymap-neoforge-1.21.1-6.0.9 `9bd77345…2fde`
   - Sources: Modrinth and maven.ftb.dev.
+- **Test jars of 1.2.0** (the files of ATM10 8.8): ExtremeSoundMuffler 4.07, SimpleBackups 4.0.30, architectury 13.0.12, ftb-chunks 2101.1.25, ftb-library 2101.1.41, ftb-teams 2101.1.12, jei 19.76.1.484 (needs mezz_config 0.7.5), journeymap 6.0.11.
 - **Rebuild:** run `./gradlew build --no-configuration-cache` (set `org.gradle.parallel=false` if Maven Central rate-limits). The jar lands in `build/libs/`.
 - **Smoke test:** the source contains `smoketest/`, with `WdcSmokeTest.java`, its `neoforge.mods.toml` and a build snippet.
   1. Copy the project.
   2. Add the snippet to `build.gradle`.
-  3. Put the 8 test jars in `libs/`.
+  3. Put the 9 test jars in `libs/`.
   4. Run `xvfb-run -a ./gradlew runClient --no-configuration-cache`.
   5. Look for the `[SMOKE]` lines and `RESULT ALL PASS`. Delete `run/saves`, `run/ESM`, `run/local`, `run/journeymap`, `run/simplebackups`, `run/backups` and `run/config/jei` before a re-run.
+  With `WDC_FROM=D` only the re-roll part runs. `WDC_NORMAL=1` uses normal terrain, and `WDC_HOLD=1` leaves the game open at the end; both are meant for a run inside a modpack.
   The disconnect must call `mc.level.disconnect()` before `mc.disconnect(...)`, or the client hangs.
 - **On upgrades:**
   - If ESM, FTB Chunks, JEI or Simple Backups change how they name folders, re-check the table above.
