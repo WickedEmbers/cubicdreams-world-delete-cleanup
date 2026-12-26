@@ -50,7 +50,7 @@ public final class WdcSmokeTest {
     }
     static void info(String s) { System.out.println("[SMOKE] INFO " + s); }
     static boolean ex(String rel) { return Files.exists(g.resolve(rel)); }
-    static void touch(String rel) throws Exception { Path p = g.resolve(rel); Files.createDirectories(p.getParent()); Files.writeString(p, "x".repeat(100)); }
+    static void touch(String rel) throws Exception { Path p = g.resolve(rel); Files.createDirectories(p.getParent()); Files.writeString(p, rel.startsWith("ESM") ? "[]" : "x".repeat(100)); } // ESM breaks off joining a world when its file isn't valid
 
     static void create(Minecraft mc, String id, String name) {
         mc.createWorldOpenFlows().createFreshLevel(id,
@@ -111,13 +111,13 @@ public final class WdcSmokeTest {
         check("D: same data packs", server.getPackRepository().getSelectedIds().contains("file/testpack")
                 && server.getFunctions().get(net.minecraft.resources.ResourceLocation.parse("wdctest:hello")).isPresent(), "" + server.getPackRepository().getSelectedIds());
         check("D: a fresh world", server.overworld().getGameTime() < 1000, "" + server.overworld().getGameTime());
-        check("D: old leftovers gone", !vanillaBackup("KeepMe") && !ex("simplebackups/KeepMe") && !ex("config/jei/world/local/KeepMe") && !ex("saves/KeepMe"), "");
+        check("D: same folder name", ex("saves/KeepMe/level.dat") && !ex("saves/Keep Me"), "");
         check("D: no temporary files left", temp().equals(tempBefore), "" + temp());
     }
 
     static void verifyE(Minecraft mc) throws Exception {
         check("E: back at the empty world list", mc.screen instanceof SelectWorldScreen, "" + mc.screen);
-        check("E: no world made", !ex("saves/Keep Me"), "");
+        check("E: no world made", !ex("saves/KeepMe"), "");
         check("E: no temporary files left", temp().equals(tempBefore), "" + temp());
     }
 
@@ -143,12 +143,13 @@ public final class WdcSmokeTest {
                         touch("journeymap/data/mp/someserver/waypoints/w.json");
                         touch("simplebackups/Retired/Retired_2026-01-01_00-00-00.zip");
                         touch("backups/2026-01-01_00-00-00_Retired.zip");
+                        if (FROM.equals("F")) { tempBefore = temp(); state = 30; ticks = 0; return; } // from phase F on
                         createFlat(mc, "KeepMe", "Keep Me");
                         state = 1; ticks = 0;
                     }
                 }
                 case 1, 3 -> { if (inWorld > 200) { mc.level.disconnect(); mc.disconnect(new net.minecraft.client.gui.screens.GenericMessageScreen(Component.literal("saving"))); mc.setScreen(new TitleScreen()); state++; ticks = 0; } }
-                case 2 -> { if (atTitle(mc) && ticks > 20 && "D".equals(System.getenv("WDC_FROM"))) { prepareD(); state = 16; ticks = 0; } // only phases D and E
+                case 2 -> { if (atTitle(mc) && ticks > 20 && FROM.equals("D")) { prepareD(); state = 16; ticks = 0; } // from phase D on
                     else if (atTitle(mc) && ticks > 20) { create(mc, "DeleteMe", "Delete Me"); state = 3; ticks = 0; } }
                 case 4 -> { if (atTitle(mc) && ticks > 20) { prepare(mc); state = 5; ticks = 0; } }
                 // Phase A: delete DeleteMe while DeleteMeCopy shares its FTB id and display name.
@@ -168,15 +169,46 @@ public final class WdcSmokeTest {
                 // Phase D: delete the only world left and make it again with a new seed.
                 case 16 -> { if (startDelete(mc, "KeepMe")) { state = 17; ticks = 0; } }
                 case 17 -> { long t = System.nanoTime(); if (confirmDelete(mc)) { deleteMs = (System.nanoTime() - t) / 1_000_000; state = 18; ticks = 0; } }
-                case 18 -> { if (cleanupScreen(mc) != null) { if (seen < 0) seen = ticks; if (!ticked) { phaseD(mc); ticked = true; } if (shot(mc, "reroll.png")) { press(mc.screen, "cubicdreams_world_delete_cleanup.clean.reroll"); state = 19; ticks = 0; } } else timeout("cleanup screen D"); }
+                case 18 -> { if (cleanupScreen(mc) != null) { if (seen < 0) seen = ticks; if (!ticked) { phaseD(mc); ticked = true; } if (shot(mc, "reroll.png")) { press(mc.screen, "cubicdreams_world_delete_cleanup.clean.reroll"); gone("D", "KeepMe", "Keep Me"); state = 19; ticks = 0; } } else timeout("cleanup screen D"); }
                 case 19 -> { if (inWorld > 200) { verifyD(mc); state = 20; ticks = 0; } else if (ticks > 20000) timeout("the new world"); }
                 case 20 -> { if (ticks > 20) { mc.level.disconnect(); mc.disconnect(new net.minecraft.client.gui.screens.GenericMessageScreen(Component.literal("saving"))); mc.setScreen(new TitleScreen()); state = 21; ticks = 0; } }
                 // Phase E: delete it again without the tick. The empty world list stays; opening it anew works as always.
-                case 21 -> { if (mc.level == null && mc.getSingleplayerServer() == null && ticks > 20 && startDelete(mc, "Keep Me")) { state = 22; ticks = 0; } }
+                case 21 -> { if (mc.level == null && mc.getSingleplayerServer() == null && ticks > 20 && startDelete(mc, "KeepMe")) { state = 22; ticks = 0; } }
                 case 22 -> { if (confirmDelete(mc)) { state = 23; ticks = 0; } }
                 case 23 -> { if (cleanupScreen(mc) != null) { press(mc.screen, "cubicdreams_world_delete_cleanup.keep"); state = 24; ticks = 0; } else timeout("cleanup screen E"); }
                 case 24 -> { if (ticks > 40) { verifyE(mc); long t = System.nanoTime(); mc.setScreen(new SelectWorldScreen(new TitleScreen())); info("opening Create New World took " + (System.nanoTime() - t) / 1_000_000 + " ms"); state = 25; ticks = 0; } }
-                case 25 -> { if (ticks > 5) { check("E: an empty world list opened anew still leads to Create New World", mc.screen instanceof net.minecraft.client.gui.screens.worldselection.CreateWorldScreen, "" + mc.screen); finish(mc); } }
+                case 25 -> { if (ticks > 5) { check("E: an empty world list opened anew still leads to Create New World", mc.screen instanceof net.minecraft.client.gui.screens.worldselection.CreateWorldScreen, "" + mc.screen); mc.setScreen(new TitleScreen()); state = 30; ticks = 0; } }
+
+                // Phase F: a hardcore world in which the player died, next to a world with nearly the same name. First the cleanup can't finish.
+                case 30 -> { if (atTitle(mc) && ticks > 20) { createHardcore(mc, "Hard", "Hard"); state = 31; ticks = 0; } }
+                case 31, 33 -> { if (inWorld > 200) { leave(mc); state++; ticks = 0; } }
+                case 32 -> { if (atTitle(mc) && ticks > 20) { createHardcore(mc, "Hard (1)", "Hard (1)"); state = 34; ticks = 0; } }
+                case 34 -> { if (inWorld > 200) { var p = mc.getSingleplayerServer().getPlayerList().getPlayers().getFirst(); mc.getSingleplayerServer().execute(p::kill); state = 35; ticks = 0; } }
+                case 35 -> { if (ticks > 60) { info("after dying: dead=" + mc.player.isDeadOrDying() + " screen=" + mc.screen); check("F: the player died", mc.player.isDeadOrDying(), ""); leave(mc); state = 36; ticks = 0; } }
+                case 36 -> { if (atTitle(mc) && ticks > 20) { prepareF(mc); state = 37; ticks = 0; } }
+                case 37 -> { if (startDelete(mc, "Hard (1)")) { state = 38; ticks = 0; } }
+                case 38 -> { if (confirmDelete(mc)) { state = 39; ticks = 0; } }
+                case 39 -> { if (cleanupScreen(mc) != null) { phaseF(mc); state = 40; ticks = 0; } else timeout("cleanup screen F"); }
+                case 40 -> { if (shot(mc, "not-clean.png")) { verifyNotClean(mc); state = 41; ticks = 0; } }
+                case 41 -> { press(mc.screen, "cubicdreams_world_delete_cleanup.clean.reroll"); gone("F", "Hard (1)", "Hard (1)"); state = 42; ticks = 0; }
+                case 42 -> { if (inWorld > 200) { verifyF(mc); state = 43; ticks = 0; } else if (ticks > 20000) timeout("the new hardcore world"); }
+                case 43 -> { if (ticks > 20) { leave(mc); state = 44; ticks = 0; } }
+
+                // Phase G: Minecraft can't delete the world completely, so nothing else is deleted and nothing is offered.
+                case 44 -> { if (atTitle(mc) && ticks > 20) { prepareG(); state = 45; ticks = 0; } }
+                case 45 -> { if (startDelete(mc, "Stuck")) { state = 46; ticks = 0; } }
+                case 46 -> { if (confirmDelete(mc)) { state = 47; ticks = 0; } }
+                case 47 -> { if (ticks > 80) { verifyG(mc); state = 48; ticks = 0; } }
+
+                // Phase H: another world is deleted while the list is open, then "Keep files and re-roll" by itself.
+                case 48 -> { if (startDelete(mc, "Hard (1)")) { state = 49; ticks = 0; } }
+                case 49 -> { if (confirmDelete(mc)) { state = 50; ticks = 0; } }
+                case 50 -> { if (cleanupScreen(mc) != null) { firstScreen = mc.screen; firstRows = rows(mc.screen).size(); try (var a = mc.getLevelSource().createAccess("Hard")) { a.deleteLevel(); } state = 51; ticks = 0; } else timeout("cleanup screen H"); }
+                case 51 -> { if (ticks > 80) { check("H: the open list isn't replaced", mc.screen == firstScreen && rows(mc.screen).size() == firstRows, ""); press(mc.screen, "cubicdreams_world_delete_cleanup.keep"); state = 52; ticks = 0; } }
+                case 52 -> { if (cleanupScreen(mc) != null && mc.screen != firstScreen) { phaseH(mc); state = 53; ticks = 0; } else timeout("second cleanup screen H"); }
+                case 53 -> { if (inWorld > 200) { verifyH(mc); state = 54; ticks = 0; } else if (ticks > 20000) timeout("the new world H"); }
+                case 54 -> { if (ticks > 20) { leave(mc); state = 55; ticks = 0; } }
+                case 55 -> { if (atTitle(mc) && ticks > 20) { check("H: no temporary files left", temp().equals(tempBefore), "" + temp()); finish(mc); } }
                 default -> {}
             }
         } catch (Throwable t) {
@@ -185,6 +217,148 @@ public final class WdcSmokeTest {
             allPass = false;
             finish(mc);
         }
+    }
+
+    // ---------- phases F to H ----------
+
+    static final String FROM = System.getenv().getOrDefault("WDC_FROM", "A");
+    static Screen firstScreen;
+    static int firstRows;
+    static Path stuck;
+    static java.util.Map<String, String> neighbour;
+
+    static void leave(Minecraft mc) {
+        mc.level.disconnect();
+        mc.disconnect(new net.minecraft.client.gui.screens.GenericMessageScreen(Component.literal("saving")));
+        mc.setScreen(new TitleScreen());
+    }
+
+    static void createHardcore(Minecraft mc, String id, String name) {
+        GameRules rules = new GameRules();
+        rules.getRule(GameRules.RULE_DAYLIGHT).set(false, null);
+        mc.createWorldOpenFlows().createFreshLevel(id, new LevelSettings(name, GameType.SURVIVAL, true, Difficulty.HARD, false, rules, WorldDataConfiguration.DEFAULT),
+                new WorldOptions(12345L, true, false),
+                r -> NORMAL ? WorldPresets.createNormalWorldDimensions(r) : r.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), new TitleScreen());
+    }
+
+    /** Makes a file impossible to delete, or possible again. Needs Linux and root. */
+    static void immutable(Path p, boolean on) throws Exception {
+        int code = new ProcessBuilder("chattr", on ? "+i" : "-i", p.toString()).start().waitFor();
+        if (code != 0) throw new IllegalStateException("chattr doesn't work here: " + code);
+    }
+
+    static void leftovers(String id, String name) throws Exception {
+        touch("ESM/" + name + "/anchors.dat");
+        touch("config/jei/world/local/" + id + "/bookmarks.ini");
+        touch("simplebackups/" + id + "/" + id + "_2026-11-26_00-00-00.zip");
+        touch("backups/2026-11-26_00-00-" + (10 + id.length()) + "_" + id + ".zip"); // not two worlds in the same second
+    }
+
+    /** Every file outside saves/ that is named after this world, with its size. */
+    static java.util.Map<String, String> filesOf(String id, String name) throws Exception {
+        java.util.Map<String, String> m = new java.util.TreeMap<>();
+        for (String d : List.of("ESM/" + name, "config/jei/world/local/" + id, "simplebackups/" + id, "saves/" + id)) {
+            if (!ex(d)) continue;
+            try (Stream<Path> s = Files.walk(g.resolve(d))) { for (Path p : s.filter(Files::isRegularFile).toList()) m.put(g.relativize(p).toString(), "" + Files.size(p)); }
+        }
+        try (Stream<Path> s = Files.list(g.resolve("backups"))) { s.filter(p -> p.getFileName().toString().matches(".{19}_\\Q" + id + "\\E\\.zip")).forEach(p -> m.put(p.getFileName().toString(), "" + p.toFile().length())); }
+        return m;
+    }
+
+    /** Called right after pressing the button: the new world has just been started, and nothing of the old one may be left. */
+    static void gone(String phase, String id, String name) throws Exception {
+        var left = filesOf(id, name).keySet().stream().filter(f -> !f.startsWith("saves/")).toList();
+        check(phase + ": everything ticked is gone before the new world starts", left.isEmpty(), "" + left);
+    }
+
+    static void prepareF(Minecraft mc) throws Exception {
+        leftovers("Hard (1)", "Hard (1)");
+        leftovers("Hard", "Hard");
+        try (var a = mc.getLevelSource().createAccess("Hard (1)")) { a.makeWorldBackup(); }
+        neighbour = filesOf("Hard", "Hard");
+        stuck = g.resolve("ESM/Hard (1)/anchors.dat");
+        immutable(stuck, true);
+    }
+
+    static void phaseF(Minecraft mc) throws Exception {
+        info("--- Phase F: hardcore world with a dead player, cleanup that can't finish");
+        List<RowView> r = rows(mc.screen);
+        for (String k : List.of("esm", "jei", "simplebackups", "backups")) expect(r, k, "Hard (1)", true);
+        check("F: nothing of the world \"Hard\" offered", r.stream().noneMatch(v -> v.arg.equals("Hard")), "");
+        // Changing the window size builds the list again; what the player ticked has to stay.
+        find(r, "jei", "Hard (1)").box.onPress();
+        RowView old = r.stream().filter(v -> v.key.equals("esm.old")).findFirst().orElseThrow();
+        old.box.onPress();
+        ((Checkbox) field(mc.screen.getClass(), "rerollBox").get(mc.screen)).onPress();
+        int w = mc.screen.width, h = mc.screen.height;
+        mc.screen.resize(mc, w - 60, h - 20);
+        mc.screen.resize(mc, w, h);
+        List<RowView> r2 = rows(mc.screen);
+        check("F: resizing keeps the ticks", !find(r2, "jei", "Hard (1)").on && find(r2, "esm.old", old.arg).on && find(r2, "backups", "Hard (1)").on
+                && ((Checkbox) field(mc.screen.getClass(), "rerollBox").get(mc.screen)).selected(), "");
+        find(r2, "jei", "Hard (1)").box.onPress();
+        find(r2, "esm.old", old.arg).box.onPress();
+        press(mc.screen, "cubicdreams_world_delete_cleanup.clean.reroll");
+    }
+
+    static void verifyNotClean(Minecraft mc) throws Exception {
+        check("F: cleanup not finished, so no new world", cleanupScreen(mc) != null && mc.level == null && mc.getSingleplayerServer() == null && !ex("saves/Hard (1)"), "" + mc.screen);
+        List<RowView> r = rows(mc.screen);
+        check("F: only what is left is listed, still ticked", r.stream().filter(v -> !v.key.contains(".")).map(v -> v.key + v.on).toList().equals(List.of("esmtrue")), "");
+        check("F: re-roll still ticked", ((Checkbox) field(mc.screen.getClass(), "rerollBox").get(mc.screen)).selected(), "");
+        immutable(stuck, false);
+    }
+
+    static void verifyF(Minecraft mc) throws Exception {
+        var server = mc.getSingleplayerServer();
+        var data = server.getWorldData();
+        check("F: still hardcore", data.isHardcore() && data.getDifficulty() == Difficulty.HARD && data.getGameType() == GameType.SURVIVAL && !data.isAllowCommands() && mc.level.getLevelData().isHardcore(),
+                data.isHardcore() + " " + data.getDifficulty() + " " + data.getGameType());
+        check("F: same name and folder", data.getLevelName().equals("Hard (1)") && ex("saves/Hard (1)/level.dat") && !ex("saves/Hard (1) (1)"), data.getLevelName());
+        check("F: new seed", data.worldGenOptions().seed() != 12345L, "" + data.worldGenOptions().seed());
+        check("F: same game rules and structures", !data.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT) && data.worldGenOptions().generateStructures(), "");
+        var p = server.getPlayerList().getPlayers().getFirst();
+        check("F: the player is alive again and not a spectator", p.isAlive() && p.gameMode.getGameModeForPlayer() == GameType.SURVIVAL && p.getStats().getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.DEATHS)) == 0, "" + p.gameMode.getGameModeForPlayer());
+        check("F: the world \"Hard\" is untouched", filesOf("Hard", "Hard").equals(neighbour) && !neighbour.isEmpty(), neighbour.size() + " files");
+    }
+
+    static void prepareG() throws Exception {
+        Path w = g.resolve("saves/Stuck");
+        Files.createDirectories(w);
+        Files.copy(g.resolve("saves/Hard/level.dat"), w.resolve("level.dat"));
+        leftovers("Stuck", "Hard");
+        stuck = w.resolve("aaa-stuck.txt");
+        Files.writeString(stuck, "x");
+        immutable(stuck, true);
+        neighbour = filesOf("Hard", "Hard");
+    }
+
+    static void verifyG(Minecraft mc) throws Exception {
+        check("G: no cleanup after a failed delete", cleanupScreen(mc) == null && ex("saves/Stuck/aaa-stuck.txt"), "" + mc.screen);
+        check("G: its other files are still there", ex("config/jei/world/local/Stuck/bookmarks.ini") && ex("simplebackups/Stuck") && ex("backups/2026-11-26_00-00-15_Stuck.zip"), "");
+        check("G: the world \"Hard\" is untouched", filesOf("Hard", "Hard").equals(neighbour), "");
+        check("G: no temporary files left", temp().equals(tempBefore), "" + temp());
+        immutable(stuck, false);
+        try (Stream<Path> s = Files.walk(g.resolve("saves/Stuck"))) { for (Path p : s.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(p); }
+        leftovers("Hard (1)", "Hard (1)");
+        mc.setScreen(new TitleScreen());
+    }
+
+    static void phaseH(Minecraft mc) throws Exception {
+        info("--- Phase H: keep files and re-roll");
+        check("H: the first list kept everything", ex("ESM/Hard (1)/anchors.dat") && ex("simplebackups/Hard (1)") && !ex("saves/Hard (1)"), "");
+        List<RowView> r = rows(mc.screen);
+        expect(r, "simplebackups", "Hard", true);
+        ((Checkbox) field(mc.screen.getClass(), "rerollBox").get(mc.screen)).onPress();
+        neighbour = filesOf("Hard", "Hard");
+        press(mc.screen, "cubicdreams_world_delete_cleanup.keep.reroll");
+    }
+
+    static void verifyH(Minecraft mc) throws Exception {
+        var data = mc.getSingleplayerServer().getWorldData();
+        check("H: hardcore world made again", data.isHardcore() && data.getLevelName().equals("Hard") && data.worldGenOptions().seed() != 12345L && ex("saves/Hard/level.dat"), data.getLevelName() + " " + data.worldGenOptions().seed());
+        var now = filesOf("Hard", "Hard");
+        check("H: all files kept", !neighbour.isEmpty() && neighbour.entrySet().stream().allMatch(e -> e.getValue().equals(now.get(e.getKey())) || e.getKey().contains("jei")), neighbour.keySet() + "");
     }
 
     static void timeout(String what) { if (ticks > 400) { check(what + " appeared", false, "timed out, screen=" + Minecraft.getInstance().screen); finish(Minecraft.getInstance()); } }

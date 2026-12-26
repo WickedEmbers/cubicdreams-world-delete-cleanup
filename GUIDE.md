@@ -1,6 +1,6 @@
 # CubicDreams - World Delete Cleanup: guide
 
-Everything about version 1.2.0, for players and for anyone who wants to build or change the mod. The short version is in the [readme](README.md), and the history is in the [changelog](CHANGELOG.md).
+Everything about version 1.2.1, for players and for anyone who wants to build or change the mod. The short version is in the [readme](README.md), and the history is in the [changelog](CHANGELOG.md).
 
 ## Purpose
 
@@ -21,14 +21,18 @@ The same screen has a second section, **Other leftovers (not ticked)**. It lists
 |---|---|---|---|
 | Extreme Sound Muffler 3.57 and 4.07 | anchors | `ESM/<display name>/` | display name (ESM's own `FileUtil.findAvailableName` rule) |
 | FTB Chunks 2101.1.25 | map and waypoints | `local/ftbchunks/data/<ID>/` | FTB Teams ID stored inside the world |
-| JEI 19.76.1.484 | bookmarks, lookup history | `config/jei/world/local/<folder>/` | folder name |
+| JEI 19.76.1.484 | bookmarks, lookup history | `config/jei/world/local/<folder>/` | folder name, with characters such as dots replaced by `_` |
 | Simple Backups 4.0.30 | backup zips | `<outputPath>/<folder>/` (for example `simplebackups/`) | folder name; `outputPath` and `createSubDirs` are read from `config/simplebackups-common.toml` |
 | Minecraft | Edit World > Make Backup zips | `backups/<date>_<folder>.zip` | folder name |
 
-   JourneyMap 6.0.11 is not on this list because it already adds its own **Delete JourneyMap World Data** checkbox (ticked by default) to the delete confirmation. This was tested to work alongside it.
+   JourneyMap 6.0.11 is not on this list because it already adds its own **Delete JourneyMap World Data** checkbox (ticked by default) to the delete confirmation. This was tested to work alongside it. If you untick that checkbox, the map is listed here under the deleted world, unticked, with "(kept by JourneyMap)".
 
-3. **Never ticked by default:**
-   - An item that another existing world also uses. This happens with a *copied* world, which keeps the same display name and FTB ID. The item is marked "(shared with …)" in orange.
+3. **Never ticked by default.** The rule: if it isn't certain that something belongs only to the deleted world, it isn't ticked, and the line says why in orange.
+   - "(shared with …)": another existing world uses it too. This happens with a *copied* world, which keeps the same display name and FTB ID, and with two folder names that become the same file name.
+   - "(another world may use it)": a world in `saves/` can't be read, or `saves/` itself can't.
+   - "(outside this game folder)": the folder really lies elsewhere, so another copy of the game may use it too.
+   - "(the world was only a link)": the entry in `saves/` was a link, so the world itself still exists somewhere else.
+   - "(kept by JourneyMap)": you unticked JourneyMap's own checkbox.
    - Every item in "Other leftovers":
      - ESM folders with no matching world, including `ServerWorld`, which ESM shares between all servers;
      - FTB Chunks map folders whose ID belongs to no existing world (a deleted world, or a server you joined);
@@ -37,11 +41,15 @@ The same screen has a second section, **Other leftovers (not ticked)**. It lists
      - Simple Backups folders with no world;
      - vanilla backups of worlds that no longer exist.
 4. **Safety:**
-   - Every path is checked twice (when listed and right before deleting) to lie inside its mod's own folder.
-   - Symbolic links are removed, never followed.
+   - Every folder and link in `saves/` counts as an existing world, also with a damaged `level.dat`. Names are compared without upper and lower case.
+   - `date_Foo (1).zip` is a backup of "Foo (1)", not of "Foo". Only two backups of "Foo" made within the same second look like that too. If such a file could belong to a world that still exists, it isn't listed at all.
+   - When you press the button, everything is looked up again. Only what you saw and ticked is removed, and only if nothing about it changed.
+   - Only things that lie directly in a mod's own folder can be removed. This is checked when listing and again right before deleting.
+   - Links are removed, never followed. This includes Windows junctions, which couldn't be tested.
    - A Simple Backups folder is only offered if it contains nothing but `.zip` files.
-   - The mod refuses a Simple Backups `outputPath` that is the game folder, a parent of it, `saves/` or `config/`.
-   - Every removed path is written to `logs/latest.log` as `Removed <path> (<size>)`.
+   - The mod refuses a Simple Backups `outputPath` that is the game folder, a parent of it, or anything in or above `saves/` or `config/`.
+   - Every removed path is written to `logs/latest.log` as `Removed <path> (<name>)`.
+   - **What it can't know:** if you had an earlier world with exactly the same folder name, its backups look the same as those of the world you deleted now. Hover over the line to see the dates before you remove them.
 5. **The list on its own:** Mods > World Delete Cleanup > **Config** opens the "Other leftovers" list without deleting anything. Inside a world, it only says to leave the world first.
 
 6. **Your last world:** when the world list is empty, Minecraft opens "Create New World" by itself and loads every data pack first, which takes long in a large modpack. Right after a delete, the mod leaves that step out, so the cleanup comes first and you return to the empty world list. Opening the empty list later still leads to "Create New World", as always.
@@ -58,7 +66,13 @@ Tick **Re-roll: make this world again with a new seed**. The buttons change to *
 
 - Game rules and difficulty are taken as they were when you deleted the world, not as they were when you made it.
 - Making the world takes as long as making any world, because Minecraft loads all data packs for it.
-- The folder is named after the world's name. If you renamed the old world, the new folder can have another name than the old one.
+- The new world gets the same folder name as the old one.
+- **The new world only starts after a finished cleanup.** If something ticked can't be removed, the screen stays open, says so in red, and lists what is left. No world is made until it is gone, or you untick it, or you choose **Keep files and re-roll**.
+
+  ![An unfinished cleanup: no new world yet](screenshots/unfinished-cleanup.png)
+
+- Hardcore worlds stay hardcore, and you start alive.
+- As with Minecraft's "Re-Create", a world whose default game mode was set to adventure or spectator is made in survival.
 - With **Keep files and re-roll**, files that are named after the folder (JEI bookmarks, Simple Backups) are picked up by the new world. The same goes for JourneyMap's map if you unticked JourneyMap's own checkbox: it would show the old terrain.
 - If the old world's settings can't be read, the tick isn't offered. If Minecraft can't make the world again, it shows its own message, and nothing is created.
 
@@ -75,8 +89,8 @@ Tick **Re-roll: make this world again with a new seed**. The buttons change to *
 ## Setup
 
 1. Back up the instance (or at least `minecraft/mods/`).
-2. Copy `cubicdreams_world_delete_cleanup-1.21.1-1.2.0.jar` into the instance's `minecraft/mods/` folder.
-3. Start the game. **Mods** should list "World Delete Cleanup 1.2.0".
+2. Copy `cubicdreams_world_delete_cleanup-1.21.1-1.2.1.jar` into the instance's `minecraft/mods/` folder.
+3. Start the game. **Mods** should list "World Delete Cleanup 1.2.1".
 
 **System changes:** only the jar file. The mod creates no config file and no folder. It only deletes what you tick, and it writes log lines. During a delete it keeps a copy of `level.dat` and the data packs in your system's temporary folder (`world-delete-cleanup-...`), which is removed when the cleanup screen closes.
 
@@ -100,7 +114,7 @@ Tick **Re-roll: make this world again with a new seed**. The buttons change to *
   - `WorldDeleteCleanup` (entry point, client tick wait, config screen factory);
   - `mixin/LevelStorageAccessMixin` (around `deleteLevel`);
   - `mixin/WorldSelectionListMixin` (leaves out `CreateWorldScreen.openFresh` in `loadLevels` while a cleanup is waiting);
-  - `mixin/WorldOpenFlowsMixin` (no "experimental settings" question during a re-roll) and `mixin/CreateWorldScreenAccessor` (presses "Create New World");
+  - `mixin/WorldOpenFlowsMixin` (no "experimental settings" question during a re-roll) `mixin/CreateWorldScreenAccessor` (presses "Create New World") and `mixin/WorldCreationUiStateAccessor` (sets the folder name);
   - `Reroll` (the temporary copy, and making the world again with Minecraft's `recreateWorldData` and `createFromExisting`, then an empty seed);
   - `WorldInfo` (reads folder name, `level.dat` LevelName and FTB ID; the regex is `^\s*id:\s*"<uuid>"`, and `ftbteams.snbt` starts with `{ id: "…", extra: {}, … }`);
   - `Leftovers` (all paths, scanning, deleting, safety checks);
@@ -109,10 +123,10 @@ Tick **Re-roll: make this world again with a new seed**. The buttons change to *
 - **Verified by reading the bytecode of each version:**
   - ESM: `DataManager.getWorldName()` is `FileUtil.findAvailableName(Path.of(""), levelName.strip(), "")`, and `"ServerWorld"` on servers.
   - FTB Chunks: `MapManager` uses `local/ftbchunks/data/<FTBTeamsAPI TeamManager.getId()>`.
-  - JEI: `ServerConfigPathUtil` uses `config/jei/world/local/<levelId>`.
+  - JEI: `ServerConfigPathUtil` uses `config/jei/world/local/<PathUtil.sanitizePathName(levelId)>`.
   - Simple Backups: `outputPath` and `createSubDirs` give `<outputPath>/<levelId>/<levelId>_<date>.zip`.
-  - Vanilla: `LevelStorageAccess.makeWorldBackup()` writes `backups/<yyyy-MM-dd_HH-mm-ss>_<levelId>.zip` via `FileUtil.findAvailableName`, which may add ` (n)`.
-  - JourneyMap: has `DeleteWorldConfirmScreen` with its own checkbox, default on.
+  - Vanilla: `LevelStorageAccess.makeWorldBackup()` writes `backups/<yyyy-MM-dd_HH-mm-ss>_<levelId>.zip` via `FileUtil.findAvailableName`, which adds ` (1)` if the file already exists.
+  - JourneyMap: has `DeleteWorldConfirmScreen` with its own checkbox, default on. Its folder is the world folder with `[^\w\s\p{L}]+` replaced by `~`.
 - **Test jars of 1.0.0 (SHA-256):**
   - ExtremeSoundMuffler-3.57_NeoForge-1.21 `25c8af2a…aa89613`
   - SimpleBackups-1.21-4.0.30 `0c322781…29ec`
@@ -123,15 +137,16 @@ Tick **Re-roll: make this world again with a new seed**. The buttons change to *
   - jei-1.21.1-neoforge-19.70.0.469 `9ab82d9b…dc33`
   - journeymap-neoforge-1.21.1-6.0.9 `9bd77345…2fde`
   - Sources: Modrinth and maven.ftb.dev.
-- **Test jars of 1.2.0** (the files of ATM10 8.8): ExtremeSoundMuffler 4.07, SimpleBackups 4.0.30, architectury 13.0.12, ftb-chunks 2101.1.25, ftb-library 2101.1.41, ftb-teams 2101.1.12, jei 19.76.1.484 (needs mezz_config 0.7.5), journeymap 6.0.11.
+- **Test jars of 1.2.0 and 1.2.1** (the files of ATM10 8.8): ExtremeSoundMuffler 4.07, SimpleBackups 4.0.30, architectury 13.0.12, ftb-chunks 2101.1.25, ftb-library 2101.1.41, ftb-teams 2101.1.12, jei 19.76.1.484 (needs mezz_config 0.7.5), journeymap 6.0.11.
 - **Rebuild:** run `./gradlew build --no-configuration-cache` (set `org.gradle.parallel=false` if Maven Central rate-limits). The jar lands in `build/libs/`.
+- **Safety tests:** `./gradlew test` (part of `build`, Linux only) runs `src/test/`. `FakeGame` builds game folders the way Minecraft and the mods do, and remembers which world each file belongs to without using the mod's own code. `DeletionSafetyTest` then deletes worlds, presses "Remove ticked" and compares every file. They only touch temporary folders.
 - **Smoke test:** the source contains `smoketest/`, with `WdcSmokeTest.java`, its `neoforge.mods.toml` and a build snippet.
   1. Copy the project.
   2. Add the snippet to `build.gradle`.
   3. Put the 9 test jars in `libs/`.
   4. Run `xvfb-run -a ./gradlew runClient --no-configuration-cache`.
   5. Look for the `[SMOKE]` lines and `RESULT ALL PASS`. Delete `run/saves`, `run/ESM`, `run/local`, `run/journeymap`, `run/simplebackups`, `run/backups` and `run/config/jei` before a re-run.
-  With `WDC_FROM=D` only the re-roll part runs. `WDC_NORMAL=1` uses normal terrain, and `WDC_HOLD=1` leaves the game open at the end; both are meant for a run inside a modpack.
+  With `WDC_FROM=D` it starts at the re-roll part, and with `WDC_FROM=F` at the hardcore part. Phases F and G make a file impossible to delete with `chattr`, so they need Linux and root. `WDC_NORMAL=1` uses normal terrain, and `WDC_HOLD=1` leaves the game open at the end; both are meant for a run inside a modpack.
   The disconnect must call `mc.level.disconnect()` before `mc.disconnect(...)`, or the client hangs.
 - **On upgrades:**
   - If ESM, FTB Chunks, JEI or Simple Backups change how they name folders, re-check the table above.

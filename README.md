@@ -12,7 +12,8 @@ Minecraft deletes the world's own folder, but maps, bookmarks and backups that o
 
 - **It knows about:** Extreme Sound Muffler, FTB Chunks maps, JEI bookmarks, Simple Backups, and Minecraft's own backups.
 - **Please check the list before you click.** It can include your backups of that world, and removed files can't be brought back.
-- **Re-roll:** tick **Re-roll: make this world again with a new seed**, and the new world opens right after the cleanup, with the same name and settings.
+- **When in doubt, it leaves things alone.** Anything another world might use too isn't ticked.
+- **Re-roll:** tick **Re-roll: make this world again with a new seed**, and the new world opens once the cleanup is finished, with the same name and settings. Hardcore works too.
 - Leftovers from worlds you deleted earlier and from servers you joined are listed too, but never ticked for you.
 
 The details are in the [guide](GUIDE.md).

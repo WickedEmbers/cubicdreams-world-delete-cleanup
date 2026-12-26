@@ -1,6 +1,7 @@
 package cubicdreams.worlddeletecleanup;
 
 import com.mojang.logging.LogUtils;
+import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -55,6 +56,7 @@ public final class WorldDeleteCleanup {
             return;
         }
         Screen screen = mc.screen;
+        if (screen instanceof CleanupScreen) return; // one at a time: this one waits until the player is done with the other
         waited++;
         // Wait until the world list (or title screen) is back, so our screen isn't replaced straight away.
         boolean ready = screen instanceof SelectWorldScreen || screen instanceof TitleScreen
@@ -63,14 +65,15 @@ public final class WorldDeleteCleanup {
         pending = null;
         Reroll reroll = pendingReroll;
         pendingReroll = null;
+        Leftovers found;
         try {
-            Leftovers found = Leftovers.scan(deleted);
-            if (found.forDeleted().isEmpty()) LOG.info("World '{}' deleted; nothing left behind by it.", deleted.levelId());
-            if (found.forDeleted().isEmpty() && reroll == null) return;
-            mc.setScreen(new CleanupScreen(screen, found, reroll));
+            found = Leftovers.scan(deleted);
         } catch (Throwable t) {
             LOG.error("Could not look for leftovers of world '{}'", deleted.levelId(), t);
-            if (reroll != null) reroll.forget();
+            found = new Leftovers(deleted, List.of(), List.of()); // nothing to remove, but the world can still be made again
         }
+        if (found.forDeleted().isEmpty()) LOG.info("World '{}' deleted; nothing left behind by it.", deleted.levelId());
+        if (found.forDeleted().isEmpty() && reroll == null) return;
+        mc.setScreen(new CleanupScreen(screen, found, reroll));
     }
 }

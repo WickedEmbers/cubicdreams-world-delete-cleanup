@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "CreateWorldScreenAccessor",
+    "WorldCreationUiStateAccessor",
     "LevelStorageAccessMixin",
     "WorldOpenFlowsMixin",
     "WorldSelectionListMixin"

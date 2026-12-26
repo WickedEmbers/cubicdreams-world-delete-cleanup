@@ -2,9 +2,11 @@ package cubicdreams.worlddeletecleanup;
 
 import com.mojang.datafixers.util.Pair;
 import cubicdreams.worlddeletecleanup.mixin.CreateWorldScreenAccessor;
+import cubicdreams.worlddeletecleanup.mixin.WorldCreationUiStateAccessor;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -30,8 +32,9 @@ public final class Reroll {
     private static boolean creating;
 
     private final Path temp;
+    private final String folder;
 
-    private Reroll(Path temp) { this.temp = temp; }
+    private Reroll(Path temp, String folder) { this.temp = temp; this.folder = folder; }
 
     /** True while a re-roll creates its world: the player already accepted this world's settings once. */
     public static boolean isCreating() { return creating; }
@@ -48,7 +51,7 @@ public final class Reroll {
             Path packs = Files.createDirectories(copy.resolve("datapacks"));
             Path from = worldDir.resolve("datapacks");
             if (Files.isDirectory(from)) copyTree(from, packs);
-            return new Reroll(temp);
+            return new Reroll(temp, worldDir.getFileName().toString());
         } catch (Exception e) {
             WorldDeleteCleanup.LOG.warn("Can't offer to make the world in {} again", worldDir, e);
             if (temp != null) Leftovers.deleteTree(temp);
@@ -93,6 +96,9 @@ public final class Reroll {
         screen.getUiState().setSeed(""); // empty means random, the same as leaving the field empty
         WorldDeleteCleanup.LOG.info("Making world '{}' again with a new seed", screen.getUiState().getName());
         mc.setScreen(screen);
+        // The same folder name as before. Everything that was just cleaned up is named after it, so the new world really starts clean.
+        if (Files.notExists(mc.getLevelSource().getBaseDir().resolve(folder), LinkOption.NOFOLLOW_LINKS))
+            ((WorldCreationUiStateAccessor) screen.getUiState()).wdc$setTargetFolder(folder);
         creating = true;
         try {
             ((CreateWorldScreenAccessor) screen).wdc$onCreate();

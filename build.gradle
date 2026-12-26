@@ -10,6 +10,16 @@ base {
     archivesName = "${mod_id}-${minecraft_version}"
 }
 
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 neoForge {
@@ -28,6 +38,11 @@ neoForge {
         "${mod_id}" {
             sourceSet(sourceSets.main)
         }
+    }
+
+    unitTest {
+        enable()
+        testedMod = mods."${mod_id}"
     }
 }
 
@@ -52,4 +67,11 @@ neoForge.ideSyncTask generateModMetadata
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+}
+
+// Safety tests for everything the mod can delete. They only touch temporary folders.
+tasks.named('test') {
+    useJUnitPlatform()
+    environment 'LC_ALL', 'C.UTF-8' // world names with accents
+    testLogging { events 'failed'; exceptionFormat = 'full' }
 }

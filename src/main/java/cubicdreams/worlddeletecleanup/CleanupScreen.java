@@ -1,9 +1,12 @@
 package cubicdreams.worlddeletecleanup;
 
+import java.nio.file.Path;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
@@ -35,6 +38,9 @@ public final class CleanupScreen extends Screen {
     private Button keepButton;
     private final boolean afterDelete;
     private final List<Row> rows = new ArrayList<>();
+    private final Map<String, Leftovers.Item> tickedBefore = new HashMap<>();
+    private final Map<String, Leftovers.Item> untickedBefore = new HashMap<>();
+    private boolean notClean;
     private ItemList list;
 
     /** @param reroll makes the deleted world again, or null if that isn't offered */
@@ -97,6 +103,7 @@ public final class CleanupScreen extends Screen {
     }
 
     private void buildRows() {
+        rememberTicks();
         rows.clear();
         if (afterDelete) {
             String name = found.deleted().displayName() != null ? found.deleted().displayName() : found.deleted().levelId();
@@ -111,30 +118,62 @@ public final class CleanupScreen extends Screen {
         for (Leftovers.Item i : found.orphans()) list.add(row(i));
     }
 
+    /** The list is built again when the window changes size or after a cleanup. What the player ticked or unticked has to stay. */
+    private void rememberTicks() {
+        for (Row r : rows) {
+            tickedBefore.remove(r.item.id());
+            untickedBefore.remove(r.item.id());
+            (r.box.selected() ? tickedBefore : untickedBefore).put(r.item.id(), r.item);
+        }
+    }
+
+    private boolean ticked(Leftovers.Item item) {
+        if (untickedBefore.containsKey(item.id())) return false;
+        Leftovers.Item before = tickedBefore.get(item.id());
+        return before != null && before.sameWarning(item) || item.defaultOn(); // a new warning takes the tick away
+    }
+
     private Row row(Leftovers.Item item) {
         MutableComponent label = Component.translatable(P + "item." + item.key(), item.arg())
                 .append(Component.literal("  " + Leftovers.human(item.bytes())).withStyle(ChatFormatting.GRAY));
         if (item.sharedWith() != null) label.append(Component.translatable(P + "shared", item.sharedWith()).withStyle(ChatFormatting.GOLD));
+        else if (item.note() != null) label.append(Component.translatable(P + "note." + item.note()).withStyle(ChatFormatting.GOLD));
         String when = item.newestMillis() > 0 ? DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(item.newestMillis())) : "?";
         String paths = item.paths().size() <= 4
-                ? item.paths().stream().map(p -> minecraft.gameDirectory.toPath().toAbsolutePath().normalize().relativize(p).toString()).collect(Collectors.joining("\n"))
+                ? item.paths().stream().map(p -> shown(p)).collect(Collectors.joining("\n"))
                 : item.paths().size() + " files in " + item.root();
         Tooltip tip = Tooltip.create(Component.literal(paths + "\n").append(Component.translatable(P + "last_used", when)));
-        Checkbox box = Checkbox.builder(label, font).selected(item.defaultOn()).tooltip(tip).maxWidth(list.getRowWidth()).build();
+        Checkbox box = Checkbox.builder(label, font).selected(ticked(item)).tooltip(tip).maxWidth(list.getRowWidth()).build();
         Row r = new Row(item, box);
         rows.add(r);
         return r;
+    }
+
+    /** The path inside the game folder, or the full path if it lies elsewhere (also on another drive). */
+    private String shown(Path p) {
+        Path game = minecraft.gameDirectory.toPath().toAbsolutePath().normalize();
+        return (p.startsWith(game) ? game.relativize(p) : p).toString();
     }
 
     private void clean() {
         List<Leftovers.Item> chosen = rows.stream().filter(r -> r.box.selected()).map(r -> r.item).toList();
         if (!chosen.isEmpty()) {
             long bytes = chosen.stream().mapToLong(Leftovers.Item::bytes).sum();
-            int failed = Leftovers.delete(chosen);
-            Component msg = failed == 0
-                    ? Component.translatable(P + "done", chosen.size(), Leftovers.human(bytes))
-                    : Component.translatable(P + "failed", failed);
-            SystemToast.add(minecraft.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION, Component.translatable(P + "title"), msg);
+            boolean clean = false;
+            try {
+                Leftovers.Result result = Leftovers.clean(found.deleted(), chosen);
+                clean = result.clean();
+                found = result.now();
+            } catch (Throwable t) {
+                WorldDeleteCleanup.LOG.error("The cleanup failed", t);
+            }
+            if (!clean) { // stay here with what is left: a new world only starts after a finished cleanup
+                notClean = true;
+                rebuildWidgets();
+                return;
+            }
+            SystemToast.add(minecraft.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION, Component.translatable(P + "title"),
+                    Component.translatable(P + "done", chosen.size(), Leftovers.human(bytes)));
         }
         leave();
     }
@@ -143,7 +182,8 @@ public final class CleanupScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         g.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
-        g.drawCenteredString(font, Component.translatable(afterDelete ? P + "subtitle.deleted" : P + "subtitle.list"), width / 2, 24, 0xA0A0A0);
+        if (notClean) g.drawCenteredString(font, Component.translatable(rerolls() ? P + "not_clean.reroll" : P + "not_clean"), width / 2, 24, 0xFF8080);
+        else g.drawCenteredString(font, Component.translatable(afterDelete ? P + "subtitle.deleted" : P + "subtitle.list"), width / 2, 24, 0xA0A0A0);
     }
 
     @Override
