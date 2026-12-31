@@ -19,14 +19,14 @@ import java.util.TreeSet;
 import net.minecraft.FileUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Tries to make the mod delete something it shouldn't. */
-@DisabledOnOs(value = {OS.WINDOWS, OS.MAC}, disabledReason = "uses links and folder names that need a Linux file system")
 class DeletionSafetyTest {
     private static final String D1 = "2026-01-01_10-00-00", D2 = "2026-01-02_11-30-00", D3 = "2026-02-03_12-00-59";
+    /** Windows and macOS don't tell "Foo" and "foo" apart. */
+    static final boolean SAME_CASE = OS.WINDOWS.isCurrentOs() || OS.MAC.isCurrentOs();
     @TempDir Path tmp;
     FakeGame g;
 
@@ -68,11 +68,12 @@ class DeletionSafetyTest {
 
     @Test void similarNamesStay() throws IOException {
         for (String n : List.of("Foo (1)", "Foo (2)", "Foo 2", "Foo_2", "Foo_" + D1, "FooBar", "My Foo", "2026-01-01_10-00-00_Foo", "foo")) {
+            if (SAME_CASE && n.equals("foo")) continue; // can't exist next to "Foo" here
             make(n, n, 100 + n.hashCode() % 90, D1, D2);
         }
         make("Foo", "Foo", 1, D3);
         Set<String> expected = all("Foo", "Foo", 1, D3);
-        expected.removeIf(f -> !f.startsWith("local/")); // "foo" exists too, and some systems don't tell the two apart
+        if (!SAME_CASE) expected.removeIf(f -> !f.startsWith("local/")); // "foo" exists too, and some systems don't tell the two apart
         assertEquals(expected, deleteAndClean("Foo"));
     }
 
@@ -207,7 +208,7 @@ class DeletionSafetyTest {
 
     @Test void foldersOutsideTheGameAreNotTicked() throws IOException {
         Path shared = Files.createDirectories(tmp.resolve("shared-backups"));
-        Files.writeString(g.p("config/simplebackups-common.toml"), "outputPath = \"" + shared + "\"\n");
+        Files.writeString(g.p("config/simplebackups-common.toml"), "outputPath = \"" + FakeGame.toml(shared) + "\"\n");
         Path esm = Files.createDirectories(tmp.resolve("shared-esm"));
         Files.createSymbolicLink(g.p("ESM"), esm);
         make("Foo", "Foo", 1);
@@ -224,7 +225,7 @@ class DeletionSafetyTest {
     @Test void dangerousBackupFoldersAreRefused() throws IOException {
         Files.createSymbolicLink(tmp.resolve("alias"), g.p("saves"));
         for (String out : List.of("", ".", "..", "/", "saves", "saves/Foo", "config", "config/jei", tmp.toString(), g.dir.toString(), tmp.resolve("alias").toString())) {
-            Files.writeString(g.p("config/simplebackups-common.toml"), "outputPath = \"" + out + "\"\n");
+            Files.writeString(g.p("config/simplebackups-common.toml"), "outputPath = \"" + FakeGame.toml(out) + "\"\n");
             assertNull(g.dirs().sb(), out);
         }
         Files.writeString(g.p("config/simplebackups-common.toml"), "outputPath = \"simplebackups\"\n");
@@ -309,40 +310,34 @@ class DeletionSafetyTest {
         assertFalse(r.clean()); // not clean, so no new world yet
     }
 
-    @Test void unfinishedCleanupIsReportedAndCanBeRepeated() throws IOException {
+    @Test void unfinishedCleanupIsReportedAndCanBeRepeated() throws Exception {
         make("Foo", "Foo", 1, D1);
         make("Bar", "Bar", 2, D1);
         WorldInfo info = g.delete("Foo");
         Path stuck = g.p("ESM/Foo/anchors.dat");
-        if (!immutable(stuck, true)) return; // needs a Linux file system with file flags
+        AutoCloseable lock = Locks.lock(stuck);
         try {
             Leftovers.Result r = g.pressRemove(info);
             assertEquals(List.of("esm"), r.remaining().stream().map(Leftovers.Item::key).toList());
             assertEquals(List.of("esm"), r.now().forDeleted().stream().map(Leftovers.Item::key).toList());
         } finally {
-            immutable(stuck, false);
+            lock.close();
         }
         assertTrue(g.pressRemove(info).clean());
         assertFalse(Files.exists(g.p("ESM/Foo")));
         assertTrue(Files.exists(g.p("ESM/Bar/anchors.dat")));
     }
 
-    private static boolean immutable(Path p, boolean on) {
-        try {
-            return new ProcessBuilder("chattr", on ? "+i" : "-i", p.toString()).start().waitFor() == 0;
-        } catch (IOException | InterruptedException e) {
-            return false;
-        }
-    }
-
     // ---------- many random game folders ----------
+
+    private static final int SEEDS = SAME_CASE ? 400 : 1500; // the file systems there are slower
 
     @Test void randomWorldsNeverLoseAnything() throws IOException {
         String[] names = {"Foo", "foo", "Foo (1)", "Foo (2)", "Foo.1", "Foo_1", "Foo 1", "Foo (1) (1)", "FooBar", "New World", "New World (1)", "ServerWorld",
                 "Foo_" + D1, D1 + "_Foo", "Ünï", "a~b", "a-b", "a.b", "(1)", "Foo (10)"};
         String[] dates = {D1, D2, D3};
         int removed = 0;
-        for (int seed = 0; seed < 1500; seed++) {
+        for (int seed = 0; seed < SEEDS; seed++) {
             Random r = new Random(seed);
             g = new FakeGame(tmp.resolve("r" + seed));
             if (r.nextInt(3) == 0) g.flat();
@@ -351,7 +346,7 @@ class DeletionSafetyTest {
             int count = 2 + r.nextInt(7);
             for (int i = 0; i < count; i++) {
                 String folder = names[r.nextInt(names.length)];
-                if (!used.add(folder)) continue;
+                if (!used.add(SAME_CASE ? folder.toLowerCase(java.util.Locale.ROOT) : folder)) continue;
                 String name = r.nextInt(3) == 0 ? names[r.nextInt(names.length)] : folder;
                 String ftb = r.nextInt(5) == 0 ? null : FakeGame.uuid(r.nextInt(5) == 0 ? 0 : i + 1);
                 List<String> ds = new ArrayList<>();
@@ -388,7 +383,7 @@ class DeletionSafetyTest {
                 assertFalse(f.startsWith(p), "seed " + seed + ": listed " + p + " as old, but it belongs to " + g.owners.get(f));
             FakeGame.remove(g.dir);
         }
-        assertTrue(removed > 3000, "the test has to remove something to mean anything: " + removed);
+        assertTrue(removed > 2 * SEEDS, "the test has to remove something to mean anything: " + removed);
     }
 
     /** "date_Foo (1).zip" can be the second backup of a "Foo" that is gone too. Nobody can tell those two apart. */
