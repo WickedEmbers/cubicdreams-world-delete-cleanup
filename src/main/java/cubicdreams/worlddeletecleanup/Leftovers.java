@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -57,9 +59,12 @@ public record Leftovers(@Nullable WorldInfo deleted, List<Item> forDeleted, List
     private static final Pattern VANILLA_BACKUP = Pattern.compile("^(" + DATE + ")_(.+)\\.zip$");
     private static final Pattern COUNTER = Pattern.compile("^(.*) \\((\\d+)\\)$");
     private static final Pattern FLAT_SIMPLE_BACKUP = Pattern.compile("^(.+)_" + DATE + "( \\(\\d+\\))?\\.zip$");
-    private static final Pattern SB_OUTPUT = Pattern.compile("(?m)^\\s*outputPath\\s*=\\s*\"([^\"]*)\"");
+    private static final Pattern SB_OUTPUT = Pattern.compile("(?m)^\\s*outputPath\\s*=\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|'([^']*)')?");
     private static final Pattern SB_SUBDIRS = Pattern.compile("(?m)^\\s*createSubDirs\\s*=\\s*(true|false)");
     private static final String ESM_SERVERS = "ServerWorld"; // ESM's shared name for every multiplayer server
+
+    /** What Finder and Explorer put into folders by themselves. */
+    private static final Set<String> SYSTEM_FILES = Set.of(".DS_Store", "desktop.ini", "Thumbs.db");
 
     // ---------- folders ----------
 
@@ -83,7 +88,7 @@ public record Leftovers(@Nullable WorldInfo deleted, List<Item> forDeleted, List
                 if (Files.isRegularFile(sbConfig)) {
                     String toml = Files.readString(sbConfig, StandardCharsets.UTF_8);
                     Matcher m = SB_OUTPUT.matcher(toml);
-                    if (m.find()) out = m.group(1);
+                    if (m.find()) out = m.group(1) != null ? unescape(m.group(1)) : m.group(2) != null ? m.group(2) : ""; // "" if it is written in a way not known here
                     Matcher s = SB_SUBDIRS.matcher(toml);
                     if (s.find()) subDirs = Boolean.parseBoolean(s.group(1));
                 }
@@ -99,16 +104,39 @@ public record Leftovers(@Nullable WorldInfo deleted, List<Item> forDeleted, List
                     jei.resolve("local"), jei.resolve("server"), jm.resolve("sp"), jm.resolve("mp"), sb, subDirs);
         }
 
-        /** One is inside the other, also through links. */
-        private static boolean related(Path a, Path b) {
-            if (a.startsWith(b) || b.startsWith(a)) return true;
-            try {
-                Path ra = a.toRealPath(), rb = b.toRealPath();
-                return ra.startsWith(rb) || rb.startsWith(ra);
-            } catch (IOException e) {
-                return false; // one of them doesn't exist
+        /** One is inside the other, also through links or with other upper and lower case. */
+        private static boolean related(Path a, Path b) { return a.startsWith(b) || b.startsWith(a) || within(a, b) || within(b, a); }
+
+        /** Text between double quotes in a TOML file, where a Windows path has two backslashes for each one. */
+        private static String unescape(String s) {
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c != '\\') { out.append(c); continue; }
+                char e = s.charAt(++i);
+                switch (e) {
+                    case '\\', '"' -> out.append(e);
+                    case 'u', 'U' -> {
+                        int n = e == 'u' ? 4 : 8;
+                        out.appendCodePoint(Integer.parseInt(s.substring(i + 1, i + 1 + n), 16));
+                        i += n;
+                    }
+                    default -> throw new IllegalArgumentException("Can't read the path " + s);
+                }
             }
+            return out.toString();
         }
+    }
+
+    /** True if a is b or lies inside it, going by where both really are. False if one of them doesn't exist. */
+    private static boolean within(Path a, Path b) {
+        try {
+            Path realB = b.toRealPath();
+            for (Path p = a.toRealPath(); p != null; p = p.getParent()) if (p.equals(realB) || Files.isSameFile(p, realB)) return true;
+        } catch (IOException e) {
+            return false;
+        }
+        return false;
     }
 
     private static Dirs dirs() {
@@ -119,7 +147,7 @@ public record Leftovers(@Nullable WorldInfo deleted, List<Item> forDeleted, List
     // ---------- the worlds that still exist ----------
 
     /**
-     * Which names are in use. Names are compared without upper and lower case, because some systems don't tell them apart.
+     * Which names are in use. Names are compared with {@link #lower}, because some systems don't tell them apart.
      * @param complete false if saves/ couldn't be read, so nothing is known
      */
     private record Worlds(boolean complete, Map<String, String> folders, Map<String, String> jei, Map<String, String> backups,
@@ -132,8 +160,8 @@ public record Leftovers(@Nullable WorldInfo deleted, List<Item> forDeleted, List
             boolean nameUnknown = false, ftbUnknown = false;
             List<Path> found = new ArrayList<>();
             try (Stream<Path> s = Files.list(saves)) {
-                // Every folder and every link counts, also one without a readable level.dat.
-                s.filter(p -> Files.isDirectory(p) || Files.isSymbolicLink(p)).forEach(found::add);
+                // Everything but normal files counts: also a folder without a readable level.dat, and a link or Windows junction to a missing drive.
+                s.filter(p -> !Files.isRegularFile(p) || Files.isSymbolicLink(p)).forEach(found::add);
             } catch (IOException | RuntimeException e) {
                 WorldDeleteCleanup.LOG.warn("Could not list {}, so nothing is ticked", saves, e);
                 return new Worlds(false, folders, jei, backups, esm, ftb, maps, true, true);
@@ -164,7 +192,34 @@ public record Leftovers(@Nullable WorldInfo deleted, List<Item> forDeleted, List
         }
     }
 
-    static String lower(String s) { return s.toLowerCase(Locale.ROOT); }
+    /**
+     * The same text for all names that Windows or macOS may treat as one: "Foo" and "foo", also in other alphabets, and an accented letter
+     * stored as one or as two characters. Rather too many names count as the same than too few, because that keeps files.
+     */
+    static String lower(String s) {
+        StringBuilder b = new StringBuilder();
+        Normalizer.normalize(s, Normalizer.Form.NFD).toUpperCase(Locale.ROOT).codePoints().map(Character::toLowerCase).forEach(b::appendCodePoint);
+        return Normalizer.normalize(b, Normalizer.Form.NFC);
+    }
+
+    /**
+     * What a mod's folder really contains under this name, or an empty list. It is looked up in the folder's own list: asked directly,
+     * Windows also answers to short names ("LONGWO~1") and to names with extra dots, which would lead to another world's folder.
+     */
+    private static List<Path> named(Path root, String name) {
+        List<Path> all = entries(root, p -> Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(p));
+        List<Path> exact = all.stream().filter(p -> name(p).equals(name)).toList();
+        if (!exact.isEmpty()) return exact;
+        return all.stream().filter(p -> lower(name(p)).equals(lower(name)) && sameFile(p, root.resolve(name))).toList();
+    }
+
+    private static boolean sameFile(Path a, Path b) {
+        try {
+            return Files.isSameFile(a, b);
+        } catch (IOException e) {
+            return false;
+        }
+    }
 
     /** The folder name Extreme Sound Muffler uses: FileUtil.findAvailableName(Path.of(""), name.strip(), ""). */
     @Nullable
@@ -213,13 +268,12 @@ public record Leftovers(@Nullable WorldInfo deleted, List<Item> forDeleted, List
             Lister list = new Lister(mine, d.game, true, !worlds.complete ? UNSURE : deleted.linked() ? LINKED : null);
             String esm = esmName(deleted.displayName());
             if (esm != null && !esm.equalsIgnoreCase(ESM_SERVERS))
-                list.dir("esm", deleted.displayName(), d.esm, d.esm.resolve(esm), worlds.esm.get(lower(esm)), worlds.nameUnknown ? UNSURE : null);
+                list.dir("esm", deleted.displayName(), d.esm, esm, worlds.esm.get(lower(esm)), worlds.nameUnknown ? UNSURE : null);
             if (deleted.ftbId() != null)
-                list.dir("ftbchunks", id, d.ftb, d.ftb.resolve(deleted.ftbId()), worlds.ftb.get(deleted.ftbId()), worlds.ftbUnknown ? UNSURE : null);
-            list.dir("jei", id, d.jeiLocal, d.jeiLocal.resolve(jeiName(id)), worlds.jei.get(lower(jeiName(id))), null);
+                list.dir("ftbchunks", id, d.ftb, deleted.ftbId(), worlds.ftb.get(lower(deleted.ftbId())), worlds.ftbUnknown ? UNSURE : null);
+            list.dir("jei", id, d.jeiLocal, jeiName(id), worlds.jei.get(lower(jeiName(id))), null);
             if (d.sb != null && d.sbSubDirs) {
-                Path p = d.sb.resolve(id);
-                if (onlyZips(p)) list.dir("simplebackups", id, d.sb, p, worlds.folders.get(lower(id)), null);
+                if (named(d.sb, id).stream().allMatch(Leftovers::onlyZips)) list.dir("simplebackups", id, d.sb, id, worlds.folders.get(lower(id)), null);
             } else if (d.sb != null) {
                 List<Path> files = children(d.sb, false).stream().filter(p -> {
                     Matcher m = FLAT_SIMPLE_BACKUP.matcher(name(p));
@@ -306,6 +360,10 @@ public record Leftovers(@Nullable WorldInfo deleted, List<Item> forDeleted, List
 
     /** Collects items and decides what is ticked: only what belongs to the deleted world for certain, and to no one else. */
     private record Lister(List<Item> out, Path game, boolean on, @Nullable String noteForAll) {
+        void dir(String key, String arg, Path root, String name, @Nullable String sharedWith, @Nullable String note) {
+            for (Path p : named(root, name)) dir(key, arg, root, p, sharedWith, note);
+        }
+
         void dir(String key, String arg, Path root, Path p, @Nullable String sharedWith, @Nullable String note) {
             if (Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(p)) add(key, arg, List.of(p), root, sharedWith, note);
         }
@@ -320,11 +378,7 @@ public record Leftovers(@Nullable WorldInfo deleted, List<Item> forDeleted, List
 
         /** A folder that really lies outside this game folder may be used by another copy of the game too. */
         private boolean outside(Path root) {
-            try {
-                return !root.toRealPath().startsWith(game.toRealPath());
-            } catch (IOException e) {
-                return true;
-            }
+            return !within(root, game);
         }
     }
 
@@ -440,10 +494,13 @@ public record Leftovers(@Nullable WorldInfo deleted, List<Item> forDeleted, List
     }
 
     private static List<Path> children(Path dir, boolean dirs) {
+        return entries(dir, p -> dirs ? Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS) : Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS));
+    }
+
+    private static List<Path> entries(Path dir, Predicate<Path> which) {
         if (!Files.isDirectory(dir)) return List.of();
         try (Stream<Path> s = Files.list(dir)) {
-            return s.filter(p -> dirs ? Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS) : Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
-                    .map(p -> p.toAbsolutePath().normalize()).sorted().toList();
+            return s.filter(which).map(p -> p.toAbsolutePath().normalize()).sorted().toList();
         } catch (IOException | RuntimeException e) {
             return List.of();
         }
@@ -453,7 +510,7 @@ public record Leftovers(@Nullable WorldInfo deleted, List<Item> forDeleted, List
     private static boolean onlyZips(Path dir) {
         if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) return false;
         try (Stream<Path> s = Files.walk(dir)) {
-            return s.filter(p -> !Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)).allMatch(p -> p.getFileName().toString().endsWith(".zip"));
+            return s.filter(p -> !Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)).allMatch(p -> name(p).endsWith(".zip") || SYSTEM_FILES.contains(name(p)));
         } catch (IOException | RuntimeException e) {
             return false;
         }

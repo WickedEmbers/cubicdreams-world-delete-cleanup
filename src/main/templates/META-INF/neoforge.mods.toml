@@ -10,6 +10,8 @@ authors="WickedEmbers"
 credits="Part of CubicDreams, a collection of Minecraft mods by WickedEmbers"
 description='''
 When you delete a singleplayer world from the world list, offers to remove the files other mods kept for it outside the world folder (Extreme Sound Muffler, FTB Chunks map, JEI, Simple Backups, vanilla backups). Also lists leftovers from older deleted worlds and joined servers, unticked. Client-side only.
+
+Be careful: this deletes files for good. It has many safety checks, but in theory it could still offer something you want to keep. Check every ticked line before you press "Remove ticked", and untick whatever you aren't sure about. Removed files can't be brought back.
 '''
 # Client-side only: worlds and servers work with or without it.
 displayTest="IGNORE_ALL_VERSION"

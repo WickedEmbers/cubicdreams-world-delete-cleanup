@@ -3,6 +3,7 @@ package cubicdreams.worlddeletecleanup;
 import com.mojang.datafixers.util.Pair;
 import cubicdreams.worlddeletecleanup.mixin.CreateWorldScreenAccessor;
 import cubicdreams.worlddeletecleanup.mixin.WorldCreationUiStateAccessor;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -10,6 +11,8 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.DosFileAttributeView;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.AlertScreen;
@@ -54,7 +57,7 @@ public final class Reroll {
             return new Reroll(temp, worldDir.getFileName().toString());
         } catch (Exception e) {
             WorldDeleteCleanup.LOG.warn("Can't offer to make the world in {} again", worldDir, e);
-            if (temp != null) Leftovers.deleteTree(temp);
+            if (temp != null) discard(temp);
             return null;
         }
     }
@@ -74,7 +77,20 @@ public final class Reroll {
     }
 
     /** Throws the copy away. */
-    public void forget() { Leftovers.deleteTree(temp); }
+    public void forget() { discard(temp); }
+
+    /** Windows also copies the "read-only" mark of a file and then refuses to delete the copy. */
+    private static void discard(Path temp) {
+        try (Stream<Path> s = Files.walk(temp)) {
+            for (Path p : s.toList()) {
+                DosFileAttributeView dos = Files.getFileAttributeView(p, DosFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+                if (dos != null && File.separatorChar == '\\' && dos.readAttributes().isReadOnly()) dos.setReadOnly(false);
+            }
+        } catch (IOException | RuntimeException e) {
+            WorldDeleteCleanup.LOG.warn("Could not prepare {} for deleting", temp, e);
+        }
+        Leftovers.deleteTree(temp);
+    }
 
     /** Creates and opens the new world. Takes as long as creating any world, because Minecraft loads all data packs for it. */
     public void run(Minecraft mc, Screen parent) {

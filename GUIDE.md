@@ -1,6 +1,14 @@
 # CubicDreams - World Delete Cleanup: guide
 
-Everything about version 1.2.1, for players and for anyone who wants to build or change the mod. The short version is in the [readme](README.md), and the history is in the [changelog](CHANGELOG.md).
+Everything about version 1.2.2, for players and for anyone who wants to build or change the mod. The short version is in the [readme](README.md), and the history is in the [changelog](CHANGELOG.md).
+
+## Please choose carefully
+
+**Be careful: this mod deletes files for good.** It has many safety checks, but no test can cover every computer and every mod. In theory, it could still offer something you want to keep.
+
+- Look at every ticked line before you press **Remove ticked**, and hover over it to see exactly which files it means.
+- Untick whatever you aren't sure about. The list can include your backups of that world.
+- Removed files don't go to the recycle bin and can't be brought back. If something matters to you, copy it somewhere safe first.
 
 ## Purpose
 
@@ -41,12 +49,13 @@ The same screen has a second section, **Other leftovers (not ticked)**. It lists
      - Simple Backups folders with no world;
      - vanilla backups of worlds that no longer exist.
 4. **Safety:**
-   - Every folder and link in `saves/` counts as an existing world, also with a damaged `level.dat`. Names are compared without upper and lower case.
+   - Every folder and link in `saves/` counts as an existing world, also with a damaged `level.dat`. Names that Windows or macOS may treat as one count as the same name: "Foo" and "foo", and accented letters stored in two ways.
    - `date_Foo (1).zip` is a backup of "Foo (1)", not of "Foo". Only two backups of "Foo" made within the same second look like that too. If such a file could belong to a world that still exists, it isn't listed at all.
    - When you press the button, everything is looked up again. Only what you saw and ticked is removed, and only if nothing about it changed.
    - Only things that lie directly in a mod's own folder can be removed. This is checked when listing and again right before deleting.
-   - Links are removed, never followed. This includes Windows junctions, which couldn't be tested.
-   - A Simple Backups folder is only offered if it contains nothing but `.zip` files.
+   - Links are removed, never followed. This includes Windows junctions.
+   - A folder is only offered if it is in the mod's folder under that very name. Windows also answers to short names such as `LONGWO~1`, which could lead to another world's folder.
+   - A Simple Backups folder is only offered if it contains nothing but `.zip` files. Files that Finder and Explorer add by themselves (`.DS_Store`, `desktop.ini`, `Thumbs.db`) don't count.
    - The mod refuses a Simple Backups `outputPath` that is the game folder, a parent of it, or anything in or above `saves/` or `config/`.
    - Every removed path is written to `logs/latest.log` as `Removed <path> (<name>)`.
    - **What it can't know:** if you had an earlier world with exactly the same folder name, its backups look the same as those of the world you deleted now. Hover over the line to see the dates before you remove them.
@@ -89,8 +98,8 @@ Tick **Re-roll: make this world again with a new seed**. The buttons change to *
 ## Setup
 
 1. Back up the instance (or at least `minecraft/mods/`).
-2. Copy `cubicdreams_world_delete_cleanup-1.21.1-1.2.1.jar` into the instance's `minecraft/mods/` folder.
-3. Start the game. **Mods** should list "World Delete Cleanup 1.2.1".
+2. Copy `cubicdreams_world_delete_cleanup-1.21.1-1.2.2.jar` into the instance's `minecraft/mods/` folder.
+3. Start the game. **Mods** should list "World Delete Cleanup 1.2.2".
 
 **System changes:** only the jar file. The mod creates no config file and no folder. It only deletes what you tick, and it writes log lines. During a delete it keeps a copy of `level.dat` and the data packs in your system's temporary folder (`world-delete-cleanup-...`), which is removed when the cleanup screen closes.
 
@@ -137,17 +146,16 @@ Tick **Re-roll: make this world again with a new seed**. The buttons change to *
   - jei-1.21.1-neoforge-19.70.0.469 `9ab82d9b…dc33`
   - journeymap-neoforge-1.21.1-6.0.9 `9bd77345…2fde`
   - Sources: Modrinth and maven.ftb.dev.
-- **Test jars of 1.2.0 and 1.2.1** (the files of ATM10 8.8): ExtremeSoundMuffler 4.07, SimpleBackups 4.0.30, architectury 13.0.12, ftb-chunks 2101.1.25, ftb-library 2101.1.41, ftb-teams 2101.1.12, jei 19.76.1.484 (needs mezz_config 0.7.5), journeymap 6.0.11.
+- **Test jars of 1.2.0 to 1.2.2** (the files of ATM10 8.8): ExtremeSoundMuffler 4.07, SimpleBackups 4.0.30, architectury 13.0.12, ftb-chunks 2101.1.25, ftb-library 2101.1.41, ftb-teams 2101.1.12, jei 19.76.1.484 (needs mezz_config 0.7.5), journeymap 6.0.11.
 - **Rebuild:** run `./gradlew build --no-configuration-cache` (set `org.gradle.parallel=false` if Maven Central rate-limits). The jar lands in `build/libs/`.
-- **Safety tests:** `./gradlew test` (part of `build`, Linux only) runs `src/test/`. `FakeGame` builds game folders the way Minecraft and the mods do, and remembers which world each file belongs to without using the mod's own code. `DeletionSafetyTest` then deletes worlds, presses "Remove ticked" and compares every file. They only touch temporary folders.
+- **Safety tests:** `./gradlew test` (part of `build`; Linux, Windows and macOS) runs `src/test/`. `FakeGame` builds game folders the way Minecraft and the mods do, and remembers which world each file belongs to without using the mod's own code. `DeletionSafetyTest` then deletes worlds, presses "Remove ticked" and compares every file. `WindowsAndMacTest` covers junctions, short names, upper and lower case, accents, read-only and hidden files. They only touch temporary folders.
 - **Smoke test:** the source contains `smoketest/`, with `WdcSmokeTest.java`, its `neoforge.mods.toml` and a build snippet.
-  1. Copy the project.
-  2. Add the snippet to `build.gradle`.
-  3. Put the 9 test jars in `libs/`.
-  4. Run `xvfb-run -a ./gradlew runClient --no-configuration-cache`.
-  5. Look for the `[SMOKE]` lines and `RESULT ALL PASS`. Delete `run/saves`, `run/ESM`, `run/local`, `run/journeymap`, `run/simplebackups`, `run/backups` and `run/config/jei` before a re-run.
-  With `WDC_FROM=D` it starts at the re-roll part, and with `WDC_FROM=F` at the hardcore part. Phases F and G make a file impossible to delete with `chattr`, so they need Linux and root. `WDC_NORMAL=1` uses normal terrain, and `WDC_HOLD=1` leaves the game open at the end; both are meant for a run inside a modpack.
+  1. Run `bash smoketest/prepare.sh <new folder>`. It copies the project there with the smoke test in it, and downloads the 9 other mods from `smoketest/mods.txt` with their checksums.
+  2. In that folder, run `./gradlew runClient --no-configuration-cache` (on a Linux computer without a screen: `xvfb-run -a ./gradlew ...`).
+  3. Look for the `[SMOKE]` lines and `RESULT ALL PASS`. Use a new folder for every run.
+  With `WDC_FROM=D` it starts at the re-roll part, and with `WDC_FROM=F` at the hardcore part. Phases F and G make a file impossible to delete: with `chattr` on Linux (needs root), with `chflags` on macOS, and by keeping it open on Windows. `WDC_NORMAL=1` uses normal terrain, and `WDC_HOLD=1` leaves the game open at the end; both are meant for a run inside a modpack.
   The disconnect must call `mc.level.disconnect()` before `mc.disconnect(...)`, or the client hangs.
+- **Tests on Windows and macOS without owning one:** GitHub > Actions > "Windows and Mac tests" > Run workflow. In a private repository this uses the account's free monthly allowance, and Macs use the most of it. On Windows the game runs with Mesa's software graphics. The virtual Macs have no graphics card either, so `smoketest/software-graphics-mac.m` lets the test use Apple's software graphics. Branches that start with `os-check` run the safety tests, `game-check` the real game, and `game-check-mac` the real game on the Mac only.
 - **On upgrades:**
   - If ESM, FTB Chunks, JEI or Simple Backups change how they name folders, re-check the table above.
   - The mixin target is vanilla. Re-check it on any Minecraft version change; the mod is pinned to `[1.21.1]`.
