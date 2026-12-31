@@ -12,12 +12,19 @@ When you delete a world, this mod helps you clean up what other mods left behind
 Minecraft deletes the world's own folder, but maps, bookmarks and backups that other mods keep elsewhere stay on your disk. After you delete a world, this mod shows a list of those leftovers. You choose what goes with **Remove ticked**, or leave everything alone with **Keep everything**.
 
 - **It knows about:** Extreme Sound Muffler, FTB Chunks maps, JEI bookmarks, Simple Backups, and Minecraft's own backups.
-- **Please check the list before you click.** It can include your backups of that world, and removed files can't be brought back.
 - **When in doubt, it leaves things alone.** Anything another world might use too isn't ticked.
 - **Re-roll:** tick **Re-roll: make this world again with a new seed**, and the new world opens once the cleanup is finished, with the same name and settings. Hardcore works too.
 - Leftovers from worlds you deleted earlier and from servers you joined are listed too, but never ticked for you.
 
 The details are in the [guide](GUIDE.md).
+
+## Please choose carefully
+
+**Be careful: this mod deletes files for good.** It has many safety checks, but no test can cover every computer and every mod. In theory, it could still offer something you want to keep.
+
+- Look at every ticked line before you press **Remove ticked**, and hover over it to see exactly which files it means.
+- Untick whatever you aren't sure about. The list can include your backups of that world.
+- Removed files don't go to the recycle bin and can't be brought back. If something matters to you, copy it somewhere safe first.
 
 ## Pictures
 

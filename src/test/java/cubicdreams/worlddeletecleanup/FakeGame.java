@@ -104,12 +104,15 @@ final class FakeGame {
     /** What happens when the player just presses "Remove ticked". */
     Leftovers.Result pressRemove(WorldInfo deleted) { return Leftovers.clean(dirs(), deleted, ticked(scan(deleted))); }
 
+    /** A path the way it is written between quotes in a TOML file. */
+    static String toml(Object path) { return path.toString().replace("\\", "\\\\"); }
+
     /** Every file and link under a folder with its content. */
     static Map<String, String> snapshot(Path root) throws IOException {
         Map<String, String> m = new TreeMap<>();
         try (Stream<Path> s = Files.walk(root)) {
             for (Path f : s.toList()) {
-                String rel = root.relativize(f).toString();
+                String rel = root.relativize(f).toString().replace('\\', '/');
                 if (Files.isSymbolicLink(f)) m.put(rel, "-> " + Files.readSymbolicLink(f));
                 else if (Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS)) m.put(rel, new String(Files.readAllBytes(f), java.nio.charset.StandardCharsets.ISO_8859_1));
             }

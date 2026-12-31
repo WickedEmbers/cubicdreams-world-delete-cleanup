@@ -1,0 +1,93 @@
+# Runs the safety tests on Windows and macOS. Starts by hand (Actions, "Windows and Mac tests", "Run workflow")
+# or when something is pushed to a branch that starts with "os-check". A branch that starts with "game-check" runs the real game instead,
+# with the mods from smoketest/mods.txt. In a private repository both use the account's free allowance; Macs cost the most of it.
+name: Windows and Mac tests
+on:
+  workflow_dispatch:
+    inputs:
+      game:
+        description: "Also play through the smoke test in the real game"
+        type: boolean
+        default: false
+  push:
+    branches: ['os-check*', 'game-check*']
+permissions:
+  contents: read
+concurrency: os-tests-${{ github.ref_name }}
+jobs:
+  safety:
+    if: ${{ !startsWith(github.ref_name, 'game-check') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Safety tests
+        shell: bash
+        run: |
+          chmod +x gradlew
+          ./gradlew test --console=plain --no-daemon
+      - name: Show every result
+        if: always()
+        shell: bash
+        run: |
+          grep -hoE '<testcase name="[^"]*"|<failure message="[^"]*"|<skipped[^>]*' build/test-results/test/*.xml
+          grep -hE '<testsuite ' build/test-results/test/*.xml
+
+  game:
+    if: ${{ inputs.game || startsWith(github.ref_name, 'game-check') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(startsWith(github.ref_name, 'game-check-mac') && '["macos-15"]' || '["windows-2025", "macos-15"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Software graphics for Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir mesa && cd mesa
+          gh release download 26.3.3 -R pal1000/mesa-dist-win -p '*release-msvc.7z'
+          sha256sum *.7z
+          7z x -y *.7z > /dev/null
+          cp x64/*.dll "$JAVA_HOME/bin/"
+      - name: Play
+        shell: bash
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          bash smoketest/prepare.sh "$RUNNER_TEMP/game"
+          cd "$RUNNER_TEMP/game" && chmod +x gradlew
+          ./gradlew runClient --console=plain --no-daemon -Porg.gradle.java.installations.auto-detect=false > log.txt 2>&1 &
+          game=$!
+          while kill -0 $game 2>/dev/null; do
+            sleep 5
+            if grep -q 'Failed to find a valid GLFW profile' log.txt; then echo "No usable graphics on this computer"; break; fi
+            if grep -q 'SMOKE. RESULT' log.txt; then sleep 15; break; fi
+          done
+          grep -E '\[SMOKE\]|BUILD|rror:' log.txt | grep -v heartbeat || tail -80 log.txt
+          grep -q 'RESULT ALL PASS' log.txt || { tail -60 log.txt; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: game-${{ matrix.os }}
+          retention-days: 3
+          path: |
+            ${{ runner.temp }}/game/log.txt
+            ${{ runner.temp }}/game/run/screenshots
+            ${{ runner.temp }}/game/run/crash-reports

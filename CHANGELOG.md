@@ -1,5 +1,17 @@
 # CubicDreams - World Delete Cleanup: changelog
 
+### 1.2.2 (2026-12-31)
+Checked on real Windows and macOS computers for the first time. The new tests found problems there, all in rare situations, and they are fixed. **Please replace every older version with this one, above all on Windows.**
+
+- **Fixed on Windows: a world on a drive that isn't connected didn't count as existing** if its folder in `saves` is a folder link (junction). What such a world might share could then be ticked. Now it isn't.
+- **Fixed on Windows: a strange folder name could lead to another world's files.** Windows also answers to short names such as `LONGWO~1` and to names with an extra dot at the end. The mod now looks names up in the folder's own list. No world made in the game gets such a folder name by itself.
+- **Fixed: names that one system treats as the same count as shared.** This is about accented letters, which can be stored in two ways (macOS), and about some letters of other alphabets, such as the Greek sigma.
+- **Fixed on Windows: a copy of the world's data packs could stay in the temporary folder** if one of them was marked as read-only. Your own files were not affected.
+- **Fixed on macOS:** a leftover whose name differs only in upper and lower case was listed twice.
+- **Simple Backups:** its backups are offered again if Finder or Explorer put a file of their own into the folder (`.DS_Store`, `desktop.ini`, `Thumbs.db`). Its folder setting is also understood when it is written in single quotes.
+- **A clear warning** in the mod's details, the readme and the guide: this mod deletes files for good, so look at every ticked line first.
+- **New tests:** 15 more safety tests, most of them for Windows and macOS. All safety tests can now run on Linux, Windows and macOS, and the test in the real game can too. The workflow "Windows and Mac tests" runs them on GitHub's computers.
+
 ### 1.2.1 (2026-12-26)
 A safety check of everything the mod can delete. **Please replace every older version with this one.**
 

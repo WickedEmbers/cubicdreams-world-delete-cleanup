@@ -87,6 +87,13 @@ public final class WdcSmokeTest {
         Files.createDirectories(pack.resolve("data/wdctest/function"));
         Files.writeString(pack.resolve("pack.mcmeta"), "{\"pack\":{\"pack_format\":48,\"description\":\"test\"}}");
         Files.writeString(pack.resolve("data/wdctest/function/hello.mcfunction"), "say hello");
+        // A zipped one too: on Windows a zip that is still open can't be deleted, so the temporary copy would stay.
+        try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(g.resolve("saves/KeepMe/datapacks/zipped.zip")))) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("pack.mcmeta"));
+            zip.write("{\"pack\":{\"pack_format\":48,\"description\":\"zipped\"}}".getBytes());
+            zip.putNextEntry(new java.util.zip.ZipEntry("data/wdctest/function/zipped.mcfunction"));
+            zip.write("say zipped".getBytes());
+        }
     }
 
     static void phaseD(Minecraft mc) throws Exception {
@@ -108,7 +115,7 @@ public final class WdcSmokeTest {
         check("D: same game rules", data.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY), "");
         check("D: same structures and bonus chest", !options.generateStructures() && options.generateBonusChest(), "");
         check("D: same world type", server.overworld().isFlat() != NORMAL, "");
-        check("D: same data packs", server.getPackRepository().getSelectedIds().contains("file/testpack")
+        check("D: same data packs", server.getPackRepository().getSelectedIds().containsAll(List.of("file/testpack", "file/zipped.zip"))
                 && server.getFunctions().get(net.minecraft.resources.ResourceLocation.parse("wdctest:hello")).isPresent(), "" + server.getPackRepository().getSelectedIds());
         check("D: a fresh world", server.overworld().getGameTime() < 1000, "" + server.overworld().getGameTime());
         check("D: same folder name", ex("saves/KeepMe/level.dat") && !ex("saves/Keep Me"), "");
@@ -136,6 +143,7 @@ public final class WdcSmokeTest {
                     if (mc.screen != null && !(mc.screen instanceof TitleScreen) && ticks > 100) mc.setScreen(new TitleScreen());
                     if (mc.screen instanceof TitleScreen && ticks > 40) {
                         g = mc.gameDirectory.toPath().toAbsolutePath().normalize();
+                        info("system " + System.getProperty("os.name") + " " + System.getProperty("os.version") + " " + System.getProperty("os.arch") + ", graphics " + com.mojang.blaze3d.platform.GlUtil.getRenderer() + " " + com.mojang.blaze3d.platform.GlUtil.getOpenGLVersion());
                         // Older leftovers (orphans) that must be listed but never ticked.
                         touch("config/jei/world/local/OldLookups/lookupHistory.json");
                         touch("ESM/OldWorld/anchors.dat");
@@ -241,10 +249,18 @@ public final class WdcSmokeTest {
                 r -> NORMAL ? WorldPresets.createNormalWorldDimensions(r) : r.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), new TitleScreen());
     }
 
-    /** Makes a file impossible to delete, or possible again. Needs Linux and root. */
+    static java.io.RandomAccessFile open;
+
+    /** Makes a file impossible to delete, or possible again. Linux needs root for it. On Windows the file is open, as if another program uses it. */
     static void immutable(Path p, boolean on) throws Exception {
-        int code = new ProcessBuilder("chattr", on ? "+i" : "-i", p.toString()).start().waitFor();
-        if (code != 0) throw new IllegalStateException("chattr doesn't work here: " + code);
+        String os = System.getProperty("os.name");
+        if (os.startsWith("Windows")) {
+            if (on) open = new java.io.RandomAccessFile(p.toFile(), "rw"); else open.close();
+            return;
+        }
+        String[] cmd = os.startsWith("Mac") ? new String[] {"chflags", on ? "uchg" : "nouchg", p.toString()} : new String[] {"chattr", on ? "+i" : "-i", p.toString()};
+        int code = new ProcessBuilder(cmd).start().waitFor();
+        if (code != 0) throw new IllegalStateException(cmd[0] + " doesn't work here: " + code);
     }
 
     static void leftovers(String id, String name) throws Exception {
@@ -259,7 +275,7 @@ public final class WdcSmokeTest {
         java.util.Map<String, String> m = new java.util.TreeMap<>();
         for (String d : List.of("ESM/" + name, "config/jei/world/local/" + id, "simplebackups/" + id, "saves/" + id)) {
             if (!ex(d)) continue;
-            try (Stream<Path> s = Files.walk(g.resolve(d))) { for (Path p : s.filter(Files::isRegularFile).toList()) m.put(g.relativize(p).toString(), "" + Files.size(p)); }
+            try (Stream<Path> s = Files.walk(g.resolve(d))) { for (Path p : s.filter(Files::isRegularFile).toList()) m.put(g.relativize(p).toString().replace('\\', '/'), "" + Files.size(p)); }
         }
         try (Stream<Path> s = Files.list(g.resolve("backups"))) { s.filter(p -> p.getFileName().toString().matches(".{19}_\\Q" + id + "\\E\\.zip")).forEach(p -> m.put(p.getFileName().toString(), "" + p.toFile().length())); }
         return m;
