@@ -1,3 +1,4 @@
 9b896abd17b5a275fe2806f574ea648b18b04ca2277c231ac8eb9ebad0d26fb7  cubicdreams_world_delete_cleanup-1.21.1-1.0.0.jar
 eda1e040bb872ebe33c869d9d830494c7d93231af8b25dbad590c08c01178358  cubicdreams_world_delete_cleanup-1.21.1-1.1.0.jar
 08c1fa900fde6a6ce3725a1e888e5a216bedd3ba22c8c501a21ffa7ab591e536  cubicdreams_world_delete_cleanup-1.21.1-1.2.1.jar
+7e23d21af448bbe95292f01c078361d8f9dab189f42723d85f49b0cd5c781e27  cubicdreams_world_delete_cleanup-1.21.1-1.2.2.jar
