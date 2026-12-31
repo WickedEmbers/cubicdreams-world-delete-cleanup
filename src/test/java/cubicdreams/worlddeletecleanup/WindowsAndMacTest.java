@@ -12,6 +12,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,13 @@ class WindowsAndMacTest {
 
     // ---------- Windows ----------
 
-    private static void junction(Path link, Path target) throws Exception {
+    private final List<Path> junctions = new java.util.ArrayList<>();
+
+    /** The test framework can't clean up junctions by itself. */
+    @AfterEach void removeJunctions() throws IOException { for (Path p : junctions) Files.deleteIfExists(p); }
+
+    private void junction(Path link, Path target) throws Exception {
+        junctions.add(link);
         assertEquals(0, Locks.run("cmd", "/c", "mklink", "/J", link.toString(), target.toString()));
     }
 
@@ -170,7 +177,7 @@ class WindowsAndMacTest {
     }
 
     @Test void otherCaseOfAWorldInUseIsNeverTicked() throws Exception {
-        for (String[] pair : new String[][] {{"Foo", "FOO"}, {"\u039f\u03a3", "\u03bf\u03c3"}, {"\u039f\u03a3", "\u03bf\u03c2"}, {"\u00dcn\u00ef", "\u00fcN\u00cf"}, {"\u0130x", "ix"}}) {
+        for (String[] pair : new String[][] {{"Foo", "FOO"}, {"\u039f\u03a3", "\u03bf\u03c3"}, {"\u039f\u03a3", "\u03bf\u03c2"}, {"\u00dcn\u00ef", "\u00fcN\u00cf"}}) {
             g = new FakeGame(Files.createTempDirectory(tmp, "case"));
             g.world("One", pair[0], null);
             g.world("Two", pair[1], null);

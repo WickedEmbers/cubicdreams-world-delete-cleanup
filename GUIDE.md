@@ -1,6 +1,14 @@
 # CubicDreams - World Delete Cleanup: guide
 
-Everything about version 1.2.1, for players and for anyone who wants to build or change the mod. The short version is in the [readme](README.md), and the history is in the [changelog](CHANGELOG.md).
+Everything about version 1.2.2, for players and for anyone who wants to build or change the mod. The short version is in the [readme](README.md), and the history is in the [changelog](CHANGELOG.md).
+
+## Please choose carefully
+
+**Be careful: this mod deletes files for good.** It has many safety checks, but no test can cover every computer and every mod. In theory, it could still offer something you want to keep.
+
+- Look at every ticked line before you press **Remove ticked**, and hover over it to see exactly which files it means.
+- Untick whatever you aren't sure about. The list can include your backups of that world.
+- Removed files don't go to the recycle bin and can't be brought back. If something matters to you, copy it somewhere safe first.
 
 ## Purpose
 
@@ -41,12 +49,13 @@ The same screen has a second section, **Other leftovers (not ticked)**. It lists
      - Simple Backups folders with no world;
      - vanilla backups of worlds that no longer exist.
 4. **Safety:**
-   - Every folder and link in `saves/` counts as an existing world, also with a damaged `level.dat`. Names are compared without upper and lower case.
+   - Every folder and link in `saves/` counts as an existing world, also with a damaged `level.dat`. Names that Windows or macOS may treat as one count as the same name: "Foo" and "foo", and accented letters stored in two ways.
    - `date_Foo (1).zip` is a backup of "Foo (1)", not of "Foo". Only two backups of "Foo" made within the same second look like that too. If such a file could belong to a world that still exists, it isn't listed at all.
    - When you press the button, everything is looked up again. Only what you saw and ticked is removed, and only if nothing about it changed.
    - Only things that lie directly in a mod's own folder can be removed. This is checked when listing and again right before deleting.
-   - Links are removed, never followed. This includes Windows junctions, which couldn't be tested.
-   - A Simple Backups folder is only offered if it contains nothing but `.zip` files.
+   - Links are removed, never followed. This includes Windows junctions.
+   - A folder is only offered if it is in the mod's folder under that very name. Windows also answers to short names such as `LONGWO~1`, which could lead to another world's folder.
+   - A Simple Backups folder is only offered if it contains nothing but `.zip` files. Files that Finder and Explorer add by themselves (`.DS_Store`, `desktop.ini`, `Thumbs.db`) don't count.
    - The mod refuses a Simple Backups `outputPath` that is the game folder, a parent of it, or anything in or above `saves/` or `config/`.
    - Every removed path is written to `logs/latest.log` as `Removed <path> (<name>)`.
    - **What it can't know:** if you had an earlier world with exactly the same folder name, its backups look the same as those of the world you deleted now. Hover over the line to see the dates before you remove them.
@@ -89,8 +98,8 @@ Tick **Re-roll: make this world again with a new seed**. The buttons change to *
 ## Setup
 
 1. Back up the instance (or at least `minecraft/mods/`).
-2. Copy `cubicdreams_world_delete_cleanup-1.21.1-1.2.1.jar` into the instance's `minecraft/mods/` folder.
-3. Start the game. **Mods** should list "World Delete Cleanup 1.2.1".
+2. Copy `cubicdreams_world_delete_cleanup-1.21.1-1.2.2.jar` into the instance's `minecraft/mods/` folder.
+3. Start the game. **Mods** should list "World Delete Cleanup 1.2.2".
 
 **System changes:** only the jar file. The mod creates no config file and no folder. It only deletes what you tick, and it writes log lines. During a delete it keeps a copy of `level.dat` and the data packs in your system's temporary folder (`world-delete-cleanup-...`), which is removed when the cleanup screen closes.
 
