@@ -69,7 +69,7 @@ Tick **Re-roll: make this world again with a new seed**. The buttons change to *
 - The new world gets the same folder name as the old one.
 - **The new world only starts after a finished cleanup.** If something ticked can't be removed, the screen stays open, says so in red, and lists what is left. No world is made until it is gone, or you untick it, or you choose **Keep files and re-roll**.
 
-  ![An unfinished cleanup: no new world yet](screenshots/unfinished-cleanup.png)
+  ![An unfinished cleanup: no new world yet](screenshots/5-unfinished.png)
 
 - Hardcore worlds stay hardcore, and you start alive.
 - As with Minecraft's "Re-Create", a world whose default game mode was set to adventure or spectator is made in survival.

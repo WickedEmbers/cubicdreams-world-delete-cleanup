@@ -4,7 +4,8 @@
 
 When you delete a world, this mod helps you clean up what other mods left behind. If you were only looking for a nicer world, it can make the same world again with a new seed. For Minecraft 1.21.1 (NeoForge).
 
-![The cleanup screen after deleting a world](screenshots/after-delete.png)
+![One world, re-rolled three times](screenshots/1-re-roll.png)
+*One world, re-rolled three times. The name and all settings stay the same.*
 
 ## What it does
 
@@ -17,6 +18,20 @@ Minecraft deletes the world's own folder, but maps, bookmarks and backups that o
 - Leftovers from worlds you deleted earlier and from servers you joined are listed too, but never ticked for you.
 
 The details are in the [guide](GUIDE.md).
+
+## Pictures
+
+![The cleanup screen after deleting a world](screenshots/2-cleanup.png)
+*What was left behind. You choose what goes with the world.*
+
+![The re-roll is ticked](screenshots/3-one-tick.png)
+*Roll again: one tick, and the new world opens right after the cleanup.*
+
+![Two lines are marked as shared with another world and not ticked](screenshots/4-shared.png)
+*When in doubt, it leaves things alone. What another world uses too isn't ticked.*
+
+![A cleanup that could not finish](screenshots/5-unfinished.png)
+*Clean first: if something can't be removed, the new world waits.*
 
 ## Install
 
