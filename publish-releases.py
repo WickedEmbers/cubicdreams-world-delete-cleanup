@@ -4,9 +4,8 @@
 Usage: python3 -I publish-releases.py OWNER/REPO KEYFILE [LAST_VERSION]
 KEYFILE holds a GitHub key with "Contents: read and write" for this one repository.
 Needs only Python 3. Safe to run again: finished versions are skipped, missing files are added.
-Older versions get one line in their text that points to the newest one; nothing else is changed or deleted.
-It never prints the key, and stops if the repository isn't private,
-unless PUBLIC=yes is set.
+Older versions get one line in their text that points to the newest one, and the text of notes/<version>-warning.md if there is one.
+Nothing else is changed or deleted. It never prints the key.
 """
 import hashlib, json, os, sys, time, urllib.error, urllib.request
 API = os.environ.get("GH_API", "https://api.github.com")          # both only changed for the trial run
@@ -34,7 +33,6 @@ def call(method, url, data=None, kind="application/json"):
 
 info = call("GET", f"{API}/repos/{repo}")
 if not info: sys.exit("Stop: repository not found, or the key has no access to it.")
-if not info["private"] and os.environ.get("PUBLIC") != "yes": sys.exit("Stop: the repository is public. Set PUBLIC=yes if that is intended.")
 versions = [l.split() for l in open(f"{here}/versions.txt") if l.strip()]
 newest = versions[-1][0]
 if last: versions = versions[:[v[0] for v in versions].index(last) + 1]
@@ -55,9 +53,16 @@ for tag, commit in versions:
         rel = call("POST", f"{API}/repos/{repo}/releases", {"tag_name": tag, "target_commitish": commit,
             "name": f"CubicDreams - World Delete Cleanup {tag[1:]}", "body": open(f"{here}/notes/{tag}.md", encoding="utf8").read(),
             "make_latest": "true" if tag == newest else "false"})
-    if tag != newest and POINTER not in (rel["body"] or ""):         # players should not pick an old version by accident
-        rel = call("PATCH", f"{API}/repos/{repo}/releases/{rel['id']}", {"body": POINTER + "\n\n" + (rel["body"] or ""), "make_latest": "false"})
-        time.sleep(PAUSE / 2)
+    if tag != newest:                                              # players should not pick an old version by accident
+        old = text = rel["body"] or ""
+        text = text.replace("\r\n", "\n")
+        if POINTER not in text: text = POINTER + "\n\n" + text
+        extra = f"{here}/notes/{tag}-warning.md"
+        warning = open(extra, encoding="utf8").read().strip() if os.path.exists(extra) else ""
+        if warning not in text: text = text.replace(POINTER, POINTER + "\n\n" + warning, 1)
+        if text != old.replace("\r\n", "\n"):
+            rel = call("PATCH", f"{API}/repos/{repo}/releases/{rel['id']}", {"body": text, "make_latest": "false"})
+            time.sleep(PAUSE / 2)
     have = {a["name"]: a["size"] for a in rel["assets"]}
     for name, data in files[tag].items():
         if name not in have:
